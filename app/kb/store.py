@@ -92,9 +92,10 @@ class KnowledgeBase:
             )
 
     async def ensure_static(self) -> IngestStats:
-        if await self.static_chunk_count() > 0:
-            return IngestStats()
-        return await self.ingest_static(force=False)
+        # Static YAML is the canonical source of truth: refresh it on every start
+        # so deployed fact fixes (IP, prices, commands) do not stay stale in an
+        # existing SQLite volume. Telegram posts are stored separately and kept.
+        return await self.ingest_static(force=True)
 
     async def ingest_static(self, *, force: bool = True) -> IngestStats:
         chunks = load_static_chunks(self.settings)
