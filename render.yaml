@@ -37,7 +37,7 @@ services:
       - key: SERVER_PORT
         value: "25646"
       - key: BEDROCK_HOST
-        value: aetherlyn.mcmod.ru
+        value: 107.161.154.218
       - key: BEDROCK_PORT
         value: "25758"
       - key: RCON_HOST

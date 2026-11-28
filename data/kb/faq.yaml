@@ -1,4 +1,4 @@
-entries:
+﻿entries:
   - id: what-is-aetherlyn
     question: "Что такое Aetherlyn?"
     answer: "Aetherlyn — Minecraft Java-сервер на Paper 1.21.11, сезон 3. Режим: выживание, PvE-ванильный с авторскими механиками, сложность hard, до 20 игроков."
@@ -9,7 +9,7 @@ entries:
     priority: 100
   - id: ip-and-port
     question: "Какой IP и порт у сервера?"
-    answer: "Java: aetherlyn.mcmod.ru:25646. Bedrock: aetherlyn.mcmod.ru:25758. Это адреса Aetherlyn; не подставляйте другие IP и порты."
+    answer: "Java: aetherlyn.mcmod.ru:25646. Bedrock: 107.161.154.218:25758. Это адреса Aetherlyn; не подставляйте другие IP и порты."
     keywords: ["ip", "айпи", "адрес сервера", "как зайти на сервер", "порт", "подключиться"]
     topic: connection
     source_label: "#Aetherlyn #connect"
@@ -25,7 +25,7 @@ entries:
     priority: 95
   - id: bedrock
     question: "Можно ли зайти с телефона или Bedrock?"
-    answer: "Да. Bedrock-адрес: aetherlyn.mcmod.ru:25758 (порт Geyser). Вход через Geyser и Floodgate, скины восстанавливает BedrockSkinRestorer. После входа нужна авторизация SimpleLogin."
+    answer: "Да. Bedrock-адрес: 107.161.154.218:25758 (порт Geyser). Вход через Geyser и Floodgate, скины восстанавливает BedrockSkinRestorer. После входа нужна авторизация SimpleLogin."
     keywords: ["bedrock", "телефон", "консоль", "geyser", "floodgate", "с телефона", "играть", "мобильный"]
     topic: connection
     source_label: "#Aetherlyn #connect"
