@@ -162,6 +162,7 @@ async def cmd_help(message: Message, settings: Settings) -> None:
         "/plugins — плагины, /donate — донаты, /report — жалоба, "
         "/apply — анкета в команду, /whitelist — заявка в белый список, "
         "/back — как вернуться к месту смерти, /cancel — отменить действие.\n"
+        "Админам: /admin — анкеты и жалобы.\n"
         "В группе команды и меню работают так же; для возврата к месту смерти "
         "используйте игровую команду /back, если она доступна.",
         reply_markup=main_menu(settings.is_owner(user_id)),

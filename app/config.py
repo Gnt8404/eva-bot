@@ -235,6 +235,9 @@ class Settings(BaseSettings):
     def is_readonly_admin(self, user_id: int) -> bool:
         return user_id in self.readonly_admin_ids and user_id != self.owner_id
 
+    def is_admin(self, user_id: int) -> bool:
+        return self.is_owner(user_id) or self.is_readonly_admin(user_id)
+
     def payment_card(self, currency: str) -> str:
         cards = {
             "UZS": self.payment_card_uzs,

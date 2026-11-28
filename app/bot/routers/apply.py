@@ -191,7 +191,9 @@ async def confirm_application(
         },
     )
     card = application_card(ticket)
-    await notifier.owner(card, markup=application_decision(ticket.id))
+    markup = application_decision(ticket.id)
+    await notifier.owner(card, markup=markup)
+    await notifier.admins(card, markup=markup)
     await notifier.team(card)
     await callback.answer("Анкета отправлена")
     if isinstance(callback.message, Message):

@@ -33,6 +33,7 @@ from app.llm.client import LLMClient
 from app.llm.service import AssistantService
 from app.logging_setup import configure_logging
 from app.notify import Notifier
+from app.security.admins import AdminService
 from app.security.audit import AuditService
 from app.server.assets import AssetService
 from app.server.commands import ConsoleService
@@ -111,6 +112,8 @@ async def run() -> None:
         else None
     )
     audit = AuditService(database)
+    admins = AdminService(database, settings, audit)
+    await admins.sync()
     kb = KnowledgeBase(database, settings)
     tickets = TicketService(database, settings, audit)
     notifications = Notifier(bot, settings)
@@ -152,6 +155,7 @@ async def run() -> None:
         "notifier": notifications,
         "learning": learning,
         "audit": audit,
+        "admins": admins,
         "panel": panel,
         "assets": assets,
         "digest": digest,

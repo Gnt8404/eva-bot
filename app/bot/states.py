@@ -58,6 +58,10 @@ class FaqAnswer(StatesGroup):
     waiting = State()
 
 
+class AdminForm(StatesGroup):
+    waiting_id = State()
+
+
 class BroadcastForm(StatesGroup):
     text = State()
     confirm = State()

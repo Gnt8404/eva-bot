@@ -31,8 +31,15 @@ def can_use_console(settings: Settings, user_id: int) -> bool:
     return is_owner(settings, user_id)
 
 
-def can_decide_ticket(settings: Settings, user_id: int) -> bool:
-    return is_owner(settings, user_id)
+ADMIN_DECIDABLE_KINDS = frozenset({"report", "application", "whitelist"})
+
+
+def can_decide_ticket(settings: Settings, user_id: int, kind: str | None = None) -> bool:
+    """Owner decides every ticket; admins only applications and reports."""
+
+    if is_owner(settings, user_id):
+        return True
+    return kind in ADMIN_DECIDABLE_KINDS and is_admin(settings, user_id)
 
 
 def can_view_ticket(settings: Settings, ticket: Ticket, user_id: int) -> bool:

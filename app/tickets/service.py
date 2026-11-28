@@ -15,7 +15,7 @@ from app.config import Settings
 from app.db.models import Donation, Ticket
 from app.db.session import Database
 from app.kb.ingest_docs import load_donation
-from app.security.access import PermissionDenied, require_owner
+from app.security.access import PermissionDenied, can_decide_ticket, require_owner
 from app.security.audit import AuditService
 from app.tickets.model import (
     Currency,
@@ -117,7 +117,11 @@ class TicketService:
         decided_by: int,
         note: str | None = None,
     ) -> Ticket:
-        require_owner(self.settings, decided_by, action="ticket_decision")
+        ticket = await self.get(ticket_id)
+        if ticket is None:
+            raise LookupError("Ticket not found")
+        if not can_decide_ticket(self.settings, decided_by, ticket.kind):
+            raise PermissionDenied("Admin rights required for this ticket")
         if status not in {
             TicketStatus.APPROVED,
             TicketStatus.REJECTED,

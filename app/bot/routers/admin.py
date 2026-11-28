@@ -10,10 +10,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
-from app.bot.filters import IsOwner
+from app.bot.filters import IsAdmin
 from app.bot.keyboards import (
     BTN_CONSOLE,
     CB_ADMIN,
+    CB_ADMIN_ADD,
+    CB_ADMIN_ADMINS,
     CB_CONSOLE,
     admin_menu,
     application_decision,
@@ -25,13 +27,14 @@ from app.bot.keyboards import (
     report_decision,
     whitelist_decision,
 )
-from app.bot.states import BroadcastForm, ConsoleForm, FaqAnswer
+from app.bot.states import AdminForm, BroadcastForm, ConsoleForm, FaqAnswer
 from app.config import Settings
 from app.db.models import Donation, User
 from app.db.session import Database
 from app.kb.learn import LearningService
 from app.kb.store import KnowledgeBase
 from app.notify import Notifier
+from app.security.admins import AdminService
 from app.security.audit import AuditService
 from app.server.commands import COMMANDS, ConsoleError, ConsoleService
 from app.server.pterodactyl import PanelError, PterodactylClient
@@ -58,6 +61,10 @@ def _owner(settings: Settings, user_id: int | None) -> bool:
     return user_id is not None and settings.is_owner(user_id)
 
 
+def _admin(settings: Settings, user_id: int | None) -> bool:
+    return user_id is not None and settings.is_admin(user_id)
+
+
 async def _deny(callback: CallbackQuery, settings: Settings, audit: AuditService) -> None:
     if callback.from_user is not None:
         await audit.record(
@@ -69,24 +76,153 @@ async def _deny(callback: CallbackQuery, settings: Settings, audit: AuditService
     await callback.answer("Доступ только у владельца.", show_alert=True)
 
 
-@router.message(Command("admin"), IsOwner())
-async def admin_command(message: Message) -> None:
-    await message.answer(
-        "Админ-меню Aetherlyn. Консоль, тикеты, база знаний, бэкапы и рассылка.",
-        reply_markup=admin_menu(),
+@router.message(Command("admin"), IsAdmin())
+async def admin_command(message: Message, settings: Settings) -> None:
+    user_id = message.from_user.id if message.from_user else 0
+    owner = settings.is_owner(user_id)
+    text = (
+        "Админ-меню Aetherlyn. Консоль, тикеты, база знаний, бэкапы и рассылка."
+        if owner
+        else "Админ-меню Aetherlyn. Доступны тикеты, анкеты и жалобы."
     )
+    await message.answer(text, reply_markup=admin_menu(owner=owner))
 
 
 @router.callback_query(F.data == CB_ADMIN)
 async def admin_open_callback(
     callback: CallbackQuery, settings: Settings, audit: AuditService
 ) -> None:
+    user_id = callback.from_user.id if callback.from_user else None
+    if not _admin(settings, user_id):
+        await _deny(callback, settings, audit)
+        return
+    owner = _owner(settings, user_id)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(
+            "Админ-меню Aetherlyn.",
+            reply_markup=admin_menu(owner=owner),
+        )
+
+
+async def _show_admins(message: Message, admin_service: AdminService) -> None:
+    people = await admin_service.list_admins()
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text="Добавить админа", callback_data=CB_ADMIN_ADD)]
+    ]
+    lines = ["Админы Aetherlyn (не считая владельца):"]
+    if not people:
+        lines.append("Пока никого нет.")
+    for person in people:
+        label = person.username or person.first_name or str(person.id)
+        lines.append(f"• {escape(label)} — <code>{person.id}</code>")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"Удалить {label}"[:60],
+                    callback_data=f"admin:del:{person.id}",
+                )
+            ]
+        )
+    text = "\n".join(lines)
+    await message.answer(
+        text,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data == CB_ADMIN_ADMINS)
+async def admin_admins(
+    callback: CallbackQuery,
+    settings: Settings,
+    audit: AuditService,
+    admin_service: AdminService,
+) -> None:
     if not _owner(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
     await callback.answer()
     if isinstance(callback.message, Message):
-        await callback.message.edit_text("Админ-меню Aetherlyn.", reply_markup=admin_menu())
+        await _show_admins(callback.message, admin_service)
+
+
+@router.callback_query(F.data == CB_ADMIN_ADD)
+async def admin_add_start(
+    callback: CallbackQuery,
+    state: FSMContext,
+    settings: Settings,
+    audit: AuditService,
+) -> None:
+    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+        await _deny(callback, settings, audit)
+        return
+    await state.set_state(AdminForm.waiting_id)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            "Отправьте Telegram ID нового админа. Можно переслать его сообщение."
+        )
+
+
+@router.message(AdminForm.waiting_id)
+async def admin_add_save(
+    message: Message,
+    state: FSMContext,
+    settings: Settings,
+    admin_service: AdminService,
+    notifier: Notifier,
+) -> None:
+    actor_id = message.from_user.id if message.from_user else 0
+    if not _owner(settings, actor_id):
+        return
+    forwarded = getattr(message, "forward_from", None)
+    raw = str(forwarded.id) if forwarded is not None else (message.text or "").strip()
+    if not raw.isdigit():
+        await message.answer("Нужен числовой Telegram ID или пересланное сообщение.")
+        return
+    target_id = int(raw)
+    try:
+        await admin_service.add(actor_id, target_id)
+    except (PermissionError, ValueError) as exc:
+        await message.answer(f"Не удалось добавить: {exc}")
+        return
+    await state.clear()
+    await message.answer(f"Админ <code>{target_id}</code> добавлен.", parse_mode="HTML")
+    await notifier.user(
+        target_id,
+        "Вам выданы права администратора Aetherlyn. Откройте /admin, "
+        "чтобы принимать анкеты и жалобы.",
+    )
+    await _show_admins(message, admin_service)
+
+
+@router.callback_query(F.data.startswith("admin:del:"))
+async def admin_remove(
+    callback: CallbackQuery,
+    settings: Settings,
+    audit: AuditService,
+    admin_service: AdminService,
+    notifier: Notifier,
+) -> None:
+    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+        await _deny(callback, settings, audit)
+        return
+    raw = (callback.data or "").rsplit(":", 1)[-1]
+    if not raw.isdigit():
+        await callback.answer("Некорректный ID", show_alert=True)
+        return
+    target_id = int(raw)
+    try:
+        await admin_service.remove(callback.from_user.id, target_id)
+    except (LookupError, PermissionError) as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await notifier.user(target_id, "Права администратора Aetherlyn сняты.")
+    await callback.answer("Админ удалён")
+    if isinstance(callback.message, Message):
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await _show_admins(callback.message, admin_service)
 
 
 @router.callback_query(F.data == "admin:stats")
@@ -124,13 +260,26 @@ async def admin_tickets(
     tickets: TicketService,
     database: Database,
 ) -> None:
-    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+    user_id = callback.from_user.id if callback.from_user else None
+    if not _admin(settings, user_id):
         await _deny(callback, settings, audit)
         return
+    owner = _owner(settings, user_id)
     await callback.answer()
     if not isinstance(callback.message, Message):
         return
-    pending = await tickets.list_pending(5)
+    pending = await tickets.list_pending(20 if owner else 10)
+    if not owner:
+        pending = [
+            ticket
+            for ticket in pending
+            if ticket.kind
+            in {
+                TicketKind.REPORT.value,
+                TicketKind.APPLICATION.value,
+                TicketKind.WHITELIST.value,
+            }
+        ]
     if not pending:
         await callback.message.answer("Открытых тикетов нет.")
         return
@@ -455,7 +604,7 @@ async def report_decision_callback(
     tickets: TicketService,
     notifier: Notifier,
 ) -> None:
-    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+    if not _admin(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
     parts = (callback.data or "").split(":")
@@ -492,7 +641,7 @@ async def application_decision_callback(
     tickets: TicketService,
     notifier: Notifier,
 ) -> None:
-    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+    if not _admin(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
     parts = (callback.data or "").split(":")
@@ -529,7 +678,7 @@ async def whitelist_decision_callback(
     tickets: TicketService,
     notifier: Notifier,
 ) -> None:
-    if not _owner(settings, callback.from_user.id if callback.from_user else None):
+    if not _admin(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
     parts = (callback.data or "").split(":")

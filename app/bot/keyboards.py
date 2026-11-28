@@ -32,6 +32,8 @@ CB_PLUGINS_DATAPACKS = "plugins:datapacks"
 CB_PLUGINS_SEARCH = "plugins:search"
 CB_CONSOLE = "console:open"
 CB_ADMIN = "admin:open"
+CB_ADMIN_ADMINS = "admin:admins"
+CB_ADMIN_ADD = "admin:add"
 
 
 def main_menu(is_owner: bool) -> ReplyKeyboardMarkup:
@@ -281,23 +283,28 @@ def confirm_console(token: str, command: str) -> InlineKeyboardMarkup:
     )
 
 
-def admin_menu() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+def admin_menu(*, owner: bool = True) -> InlineKeyboardMarkup:
+    rows = [
+        [InlineKeyboardButton(text="Тикеты и заявки", callback_data="admin:tickets")],
+    ]
+    if owner:
+        rows.extend(
             [
-                InlineKeyboardButton(text="Статистика", callback_data="admin:stats"),
-                InlineKeyboardButton(text="Тикеты", callback_data="admin:tickets"),
-            ],
-            [
-                InlineKeyboardButton(text="Реиндекс базы", callback_data="admin:reindex"),
-                InlineKeyboardButton(text="Последний лог", callback_data="admin:log"),
-            ],
-            [
-                InlineKeyboardButton(text="Бэкап", callback_data="admin:backup"),
-                InlineKeyboardButton(text="Рассылка", callback_data="admin:broadcast"),
-            ],
-        ]
-    )
+                [
+                    InlineKeyboardButton(text="Статистика", callback_data="admin:stats"),
+                    InlineKeyboardButton(text="Админы", callback_data=CB_ADMIN_ADMINS),
+                ],
+                [
+                    InlineKeyboardButton(text="Реиндекс базы", callback_data="admin:reindex"),
+                    InlineKeyboardButton(text="Последний лог", callback_data="admin:log"),
+                ],
+                [
+                    InlineKeyboardButton(text="Бэкап", callback_data="admin:backup"),
+                    InlineKeyboardButton(text="Рассылка", callback_data="admin:broadcast"),
+                ],
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def report_decision(ticket_id: int) -> InlineKeyboardMarkup:

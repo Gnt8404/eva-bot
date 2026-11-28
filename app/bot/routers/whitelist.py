@@ -175,7 +175,9 @@ async def confirm_whitelist(
         },
     )
     card = whitelist_card(ticket)
-    await notifier.owner(card, markup=whitelist_decision(ticket.id))
+    markup = whitelist_decision(ticket.id)
+    await notifier.owner(card, markup=markup)
+    await notifier.admins(card, markup=markup)
     await notifier.team(card)
     await callback.answer("Заявка отправлена")
     if isinstance(callback.message, Message):

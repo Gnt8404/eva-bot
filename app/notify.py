@@ -38,6 +38,24 @@ class Notifier:
             self.settings.owner_id, text, markup=markup, disable_preview=disable_preview
         )
 
+    async def admins(
+        self,
+        text: str,
+        *,
+        markup: InlineKeyboardMarkup | None = None,
+    ) -> int:
+        """Send an owner card to every non-owner admin; return delivered count."""
+
+        if self.bot is None:
+            return 0
+        delivered = 0
+        for user_id in sorted(self.settings.readonly_admin_ids):
+            if user_id == self.settings.owner_id:
+                continue
+            if await self.user(user_id, text, markup=markup):
+                delivered += 1
+        return delivered
+
     async def team(
         self,
         text: str,

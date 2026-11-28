@@ -181,6 +181,7 @@ async def confirm_report(
         await notifier.owner_attachment(card, file_id=file_id, kind=kind, markup=markup)
     else:
         await notifier.owner(card, markup=markup)
+    await notifier.admins(card, markup=markup)
     await notifier.team(card)
     await callback.answer("Жалоба отправлена")
     if isinstance(callback.message, Message):
