@@ -11,13 +11,14 @@ documents:
     content: |
       Название: Aetherlyn, сезон 3.
       Платформа: Minecraft Java, Paper 1.21.11 (build 127).
-      Порт: 25646.
+      Java: aetherlyn.mcmod.ru:25646.
+      Bedrock: aetherlyn.mcmod.ru:25758.
       Режим: выживание, PvE-ванильный с авторскими механиками.
       Сложность: hard; максимум игроков: 20.
       view-distance и simulation-distance: 8; spawn-protection: 16.
       online-mode=false: вход разрешён без Mojang-авторизации, с Bedrock через Geyser/Floodgate.
       MOTD: «Aetherlyn ванильный пве сервер для ваших лучших проектов».
-      IP-адрес в базе знаний не зафиксирован; его публикует владелец в главном канале.
+      Адрес опубликован владельцем: Java aetherlyn.mcmod.ru:25646, Bedrock aetherlyn.mcmod.ru:25758.
   - id: core-season3
     title: "Сезон 3 и активность"
     topic: season
@@ -71,14 +72,14 @@ documents:
     tags: ["#Aetherlyn", "подключение", "bedrock"]
     priority: 95
     whole: true
-    summary: "Порт 25646, Java Paper 1.21.11; Bedrock через Geyser/Floodgate."
+    summary: "Java aetherlyn.mcmod.ru:25646, Bedrock aetherlyn.mcmod.ru:25758."
     content: |
-      Подключение: Minecraft Java, адрес сервера публикует владелец в главном канале, порт 25646.
-      Версия сервера: Paper 1.21.11 (build 127).
+      Java: aetherlyn.mcmod.ru:25646 (Minecraft Java, Paper 1.21.11 build 127).
+      Bedrock: aetherlyn.mcmod.ru:25758 (Geyser/Floodgate, телефон/консоль).
       Клиенты других версий поддерживаются через ViaVersion и ViaBackwards.
-      Bedrock (телефон/консоль) заходит через Geyser и Floodgate; скины Bedrock восстанавливает BedrockSkinRestorer.
+      Скины Bedrock восстанавливает BedrockSkinRestorer.
       online-mode=false, поэтому после входа нужна авторизация SimpleLogin: /register или /login.
-      IP-адрес в базе знаний не зафиксирован; не выдумывайте его.
+      Адрес публикует владелец; не подставляйте другие IP и порты.
   - id: core-plugins-overview
     title: "Плагины Aetherlyn"
     topic: plugins

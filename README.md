@@ -88,7 +88,8 @@ python -m app.main
 | `RCON_*` | RCON для owner-команд и статуса |
 | `TG_API_ID`, `TG_API_HASH`, `TG_SESSION` | read-only чтение постов каналов |
 | `WEBHOOK_BASE_URL`, `WEBHOOK_SECRET` | публичный HTTPS-адрес и secret_token |
-| `SERVER_HOST` | публичный IP/домен; **намеренно пуст**, пока владелец не подтвердит |
+| `SERVER_HOST`, `SERVER_PORT` | публичный Java-адрес и порт (`aetherlyn.mcmod.ru:25646`) |
+| `BEDROCK_HOST`, `BEDROCK_PORT` | Bedrock/Geyser-адрес; пустой `BEDROCK_HOST` = `SERVER_HOST`, порт по умолчанию `25758` |
 
 `PAYMENT_CARD_*` задаются в реальном `.env` на хосте. В публичном `.env.example` их нет.
 Если LLM-ключ пуст, бот работает в детерминированном режиме: отвечает только найденными
@@ -198,9 +199,10 @@ python -m app.kb.ingest_tg --full
   рассылка, реиндекс, бэкапы, лог и FAQ-оверрайды остаются только у владельца.
   Список хранится в SQLite (`users.is_admin`), поэтому сохраняется при перезапуске;
   `ADMIN_IDS` в ENV остаётся постоянным резервным списком.
-- О сервере: Paper 1.21.11, порт 25646, сезон 3, hard, 20 игроков, Bedrock через
-  Geyser/Floodgate. IP показывается только если владелец задал `SERVER_HOST`; иначе бот
-  честно говорит, что IP нет в базе.
+- О сервере: Java-адрес `aetherlyn.mcmod.ru:25646` и Bedrock-адрес
+  `aetherlyn.mcmod.ru:25758` (Geyser/Floodgate), сезон 3, hard, 20 игроков. Адреса
+  задаются через `SERVER_HOST`/`SERVER_PORT` и `BEDROCK_HOST`/`BEDROCK_PORT`; если они
+  не заданы, бот честно говорит, что адрес не настроен.
 - Плагины/датапаки: список из API/базы, поиск, пагинация, пометка обновления.
   Игрокам показываются только плагины с `admin_only: false`; административные плагины
   (LuckPerms, WorldEdit, CoreProtect, античит и т.п.) видит только владелец/read-only админ.
@@ -319,7 +321,7 @@ sudo journalctl -u eva-bot -f
 
 ## 13. Разумные дефолты, выбранные без владельца
 
-- `SERVER_HOST` пуст: IP не выдумывается, бот отправляет к владельцу.
+- `SERVER_HOST`/`BEDROCK_HOST` не заданы: IP не выдумывается, бот отправляет к владельцу.
 - `TEAM_CHAT_ID=0`: копии в служебный чат включаются только после указания ID.
 - LLM не обязателен: без ключа работает детерминированный поиск по базе.
 - `REQUIRED_CHANNEL_ID=0`: проверка подписки выключена, пока не задан numeric chat id.
@@ -353,7 +355,7 @@ Render Free останавливает веб-сервис после ~15 мин
 
 1. Вписать реальный `BOT_TOKEN` (и при необходимости `LLM_API_KEY`) в `.env`.
 2. Указать `TEAM_CHAT_ID` и, если нужно, `REQUIRED_CHANNEL_ID`.
-3. Подтвердить `SERVER_HOST` (IP/домен) — без этого бот не показывает адрес.
+3. Подтвердить `SERVER_HOST` и `BEDROCK_HOST`/`BEDROCK_PORT` — без этого бот не показывает адрес.
 4. Получить `TG_SESSION` через `scripts/telethon_login.py` и выполнить полный ингест.
 5. Проверить `SERVER_ID`, `PANEL_KEY`, `RCON_PASSWORD` в панели хостинга; при необходимости
    включить `REMOTE_BACKUP_ENABLED=true` и перезапустить сервис.

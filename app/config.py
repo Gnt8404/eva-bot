@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     rcon_password: SecretStr = SecretStr("")
     server_host: str = ""
     server_port: int = 25646
+    # Geyser/Floodgate Bedrock listener. The port is taken from Geyser-Spigot config.
+    bedrock_host: str = ""
+    bedrock_port: int = 25758
     status_cache_seconds: int = 30
     status_poll_minutes: int = 15
     promo_command_template: str = "promo create {code} {seals}"
@@ -138,7 +141,7 @@ class Settings(BaseSettings):
             return "acd21ae2-4cf0-49e2-89cc-d8f90866505a"
         return value
 
-    @field_validator("server_host", mode="after")
+    @field_validator("server_host", "bedrock_host", mode="after")
     @classmethod
     def _fix_known_public_host(cls, value: str) -> str:
         # One-time migration from the old numeric address to the public hostname.
@@ -228,6 +231,13 @@ class Settings(BaseSettings):
     def public_address(self) -> str | None:
         host = self.server_host.strip()
         return host or None
+
+    @property
+    def bedrock_address(self) -> str | None:
+        host = self.bedrock_host.strip() or self.server_host.strip()
+        if not host:
+            return None
+        return f"{host}:{self.bedrock_port}"
 
     def is_owner(self, user_id: int) -> bool:
         return user_id == self.owner_id
