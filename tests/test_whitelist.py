@@ -10,7 +10,7 @@ from app.bot.keyboards import (
     main_menu,
     whitelist_decision,
 )
-from app.bot.routers.menu import STATUS_UNAVAILABLE, _server_text
+from app.bot.routers.menu import _server_text
 from app.config import Settings
 from app.db.models import Ticket
 from app.tickets.cards import decision_message, whitelist_card
@@ -67,11 +67,14 @@ def test_whitelist_decision_message_has_its_own_label() -> None:
     assert "принята" in text
 
 
-def test_server_text_always_has_fallback_and_source(settings: Settings) -> None:
-    text = _server_text(settings, STATUS_UNAVAILABLE, [])
+def test_server_text_has_addresses_and_source(settings: Settings) -> None:
+    text = _server_text(settings, [])
     assert "Aetherlyn" in text
-    assert "Статус сейчас недоступен" in text
+    assert "Java IP:" in text
+    assert "Bedrock IP:" in text
     assert "Источник:" in text
+    assert "Статус" not in text
+    assert "#server" not in text
 
 
 async def test_whitelist_ticket_is_distinct(tickets: TicketService) -> None:

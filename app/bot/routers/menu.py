@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import logging
 import math
 from typing import Any
 
@@ -25,15 +23,12 @@ from app.bot.keyboards import (
 from app.bot.states import PluginSearch
 from app.config import Settings
 from app.kb.store import KnowledgeBase
-from app.server.status import StatusService
 
-logger = logging.getLogger(__name__)
 router = Router(name="menu")
 PAGE_SIZE = 8
-STATUS_UNAVAILABLE = "Статус сейчас недоступен — проверьте позже."
 
 
-def _server_text(settings: Settings, status_text: str, channels: list[dict[str, Any]]) -> str:
+def _server_text(settings: Settings, channels: list[dict[str, Any]]) -> str:
     host = settings.server_host.strip()
     java_line = (
         f"Java IP: {host}" if host else "Java IP: не указан в базе знаний — уточните у владельца."
@@ -45,13 +40,12 @@ def _server_text(settings: Settings, status_text: str, channels: list[dict[str, 
         java_line,
         bedrock_line,
         "Выживание/PvE, difficulty hard, до 20 игроков.",
-        status_text,
         "Регистрация: /register, вход: /login. Гриферство и читы запрещены.",
     ]
     links = [f"{item.get('label')}: {item.get('url')}" for item in channels if item.get("url")]
     if links:
         lines.append("Каналы: " + " | ".join(links[:3]))
-    lines.append("Источник: база знаний Aetherlyn (#Aetherlyn #server).")
+    lines.append("Источник: база знаний Aetherlyn (#Aetherlyn).")
     return "\n".join(lines)
 
 
@@ -61,15 +55,8 @@ async def server_info(
     message: Message,
     settings: Settings,
     kb: KnowledgeBase,
-    status: StatusService,
 ) -> None:
-    try:
-        snapshot = await asyncio.wait_for(status.snapshot(), timeout=8)
-        status_text = snapshot.as_text()
-    except Exception:
-        logger.exception("server status unavailable")
-        status_text = STATUS_UNAVAILABLE
-    text = _server_text(settings, status_text, kb.channels())
+    text = _server_text(settings, kb.channels())
     await message.answer(text, parse_mode=None)
 
 
