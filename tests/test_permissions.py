@@ -69,6 +69,10 @@ class FakePanel:
     async def send_command(self, command: str) -> None:
         self.commands.append(command)
 
+    async def create_backup(self) -> str:
+        self.commands.append("backup")
+        return "eva-test-backup"
+
 
 def test_owner_only_permissions(settings: Settings) -> None:
     owner = settings.owner_id
@@ -136,6 +140,17 @@ def test_console_falls_back_to_panel_when_rcon_is_down(settings: Settings) -> No
     output = asyncio.run(service.confirm(settings.owner_id, pending.token))
     assert "3 of a max of 20" in output
     assert panel.commands == ["list"]
+
+
+def test_console_backup_uses_panel_backup(settings: Settings) -> None:
+    settings.rcon_password = SecretStr("test-rcon")
+    settings.panel_key = SecretStr("test-panel")
+    panel = FakePanel()
+    service = ConsoleService(settings, rcon=FailingRcon(), panel=panel)  # type: ignore[arg-type]
+    pending = asyncio.run(service.prepare(settings.owner_id, "backup"))
+    output = asyncio.run(service.confirm(settings.owner_id, pending.token))
+    assert "eva-test-backup" in output
+    assert panel.commands == ["backup"]
 
 
 async def test_ticket_decision_is_owner_only(settings: Settings, tickets: TicketService) -> None:

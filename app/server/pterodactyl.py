@@ -6,6 +6,7 @@ import asyncio
 import json
 import re
 import time
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 from urllib.parse import urlparse
@@ -162,6 +163,34 @@ class PterodactylClient:
         if not isinstance(data, list):
             return []
         return [item.get("attributes", {}) for item in data if isinstance(item, dict)]
+
+    async def create_backup(self, name: str | None = None) -> str:
+        """Create a panel-side backup and return its display name."""
+        if not self.ready:
+            raise PanelUnavailable("Panel credentials are not configured")
+        backup_name = name or f"eva-{datetime.now(UTC):%Y%m%d-%H%M%S}"
+        try:
+            response = await self._client.post(
+                self._server_url("/backups"),
+                json={"name": backup_name, "ignored_files": []},
+            )
+        except httpx.HTTPError as exc:
+            raise PanelUnavailable("Panel is unreachable") from exc
+        if response.status_code == 401:
+            raise PanelUnavailable("Panel rejected the API key")
+        if response.status_code == 403:
+            raise PanelForbidden("Panel denied backup creation")
+        if response.status_code >= 400:
+            raise PanelError(f"Panel returned {response.status_code}")
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
+        attributes = payload.get("attributes") if isinstance(payload, dict) else None
+        if not isinstance(attributes, dict):
+            attributes = {}
+        self._cache.clear()
+        return self.backup_name(attributes) if attributes else backup_name
 
     async def list_files(self, directory: str = "/") -> list[dict[str, Any]]:
         directory = directory or "/"

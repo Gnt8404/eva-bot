@@ -221,6 +221,19 @@ class ConsoleService:
         return await self._execute(actor_id, command, audit=False)
 
     async def _execute(self, actor_id: int, command: str, *, audit: bool = True) -> str:
+        if command == "backup":
+            if self.panel is None or not self.settings.panel_ready:
+                await self._record(actor_id, "console_backup", command, "error")
+                raise ConsoleError("Бэкап доступен только через панель Pterodactyl")
+            try:
+                name = await self.panel.create_backup()
+            except PanelError as exc:
+                await self._record(actor_id, "console_backup", command, "error")
+                raise ConsoleError(f"Не удалось создать бэкап: {exc}") from exc
+            output = f"Резервная копия создана через панель: {name}"
+            await self._record(actor_id, "console_backup", command, "ok", details=output[:300])
+            return output
+
         rcon_error: RconError | None = None
         if self.settings.rcon_ready:
             try:
