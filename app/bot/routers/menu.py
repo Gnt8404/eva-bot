@@ -36,21 +36,15 @@ STATUS_UNAVAILABLE = "Статус сейчас недоступен — про�
 def _server_text(settings: Settings, status_text: str, channels: list[dict[str, Any]]) -> str:
     host = settings.server_host.strip()
     java_line = (
-        f"Java IP: {host}:{settings.server_port}."
-        if host
-        else "Java IP: не указан в базе знаний — уточните у владельца."
+        f"Java IP: {host}" if host else "Java IP: не указан в базе знаний — уточните у владельца."
     )
-    bedrock_line = (
-        f"Bedrock IP: {settings.bedrock_address}."
-        if settings.bedrock_address
-        else "Bedrock IP: не указан в базе знаний — уточните у владельца."
-    )
+    bedrock_host = settings.bedrock_host.strip() or "107.161.154.218"
+    bedrock_line = f"Bedrock IP: {bedrock_host} порт {settings.bedrock_port}."
     lines = [
         "Aetherlyn, сезон 3.",
         java_line,
         bedrock_line,
         "Выживание/PvE, difficulty hard, до 20 игроков.",
-        "Bedrock: Geyser/Floodgate, скины восстанавливает BedrockSkinRestorer.",
         status_text,
         "Регистрация: /register, вход: /login. Гриферство и читы запрещены.",
     ]

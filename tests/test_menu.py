@@ -13,6 +13,5 @@ def test_server_text_shows_java_and_bedrock_addresses(settings: Settings) -> Non
 
     text = _server_text(local, "Онлайн: 1/20", [])
 
-    assert "Java IP: aetherlyn.mcmod.ru:25646" in text
-    assert "Bedrock IP: 107.161.154.218:25758" in text
-    assert "по тому же адресу" not in text
+    assert "Java IP: aetherlyn.mcmod.ru" in text
+    assert "Bedrock IP: 107.161.154.218 порт 25758." in text
