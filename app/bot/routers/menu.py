@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from typing import Any
 
@@ -23,12 +24,31 @@ from app.bot.keyboards import (
 from app.bot.states import PluginSearch
 from app.config import Settings
 from app.kb.store import KnowledgeBase
+from app.server.status import ServerStatus, StatusService
 
 router = Router(name="menu")
 PAGE_SIZE = 8
 
 
-def _server_text(settings: Settings, channels: list[dict[str, Any]]) -> str:
+def _server_stats_line(status: ServerStatus | None) -> str:
+    if status is None or not status.available:
+        return "Сейчас: онлайн нет данных (панель сервера не отвечает)."
+    parts: list[str] = []
+    if status.online is not None:
+        max_online = status.max_online or 20
+        parts.append(f"онлайн {status.online}/{max_online}")
+    if status.tps is not None:
+        parts.append(f"TPS {status.tps:.1f}")
+    if not parts:
+        parts.append("онлайн нет данных")
+    return "Сейчас: " + ", ".join(parts) + "."
+
+
+def _server_text(
+    settings: Settings,
+    channels: list[dict[str, Any]],
+    status: ServerStatus | None = None,
+) -> str:
     host = settings.server_host.strip()
     java_line = (
         f"Java IP: {host}" if host else "Java IP: не указан в базе знаний — уточните у владельца."
@@ -40,6 +60,7 @@ def _server_text(settings: Settings, channels: list[dict[str, Any]]) -> str:
         java_line,
         bedrock_line,
         "Выживание/PvE, difficulty hard, до 20 игроков.",
+        _server_stats_line(status),
         "Регистрация: /register, вход: /login. Гриферство и читы запрещены.",
     ]
     links = [f"{item.get('label')}: {item.get('url')}" for item in channels if item.get("url")]
@@ -55,8 +76,14 @@ async def server_info(
     message: Message,
     settings: Settings,
     kb: KnowledgeBase,
+    status: StatusService,
 ) -> None:
-    text = _server_text(settings, kb.channels())
+    snapshot: ServerStatus | None = None
+    try:
+        snapshot = await asyncio.wait_for(status.snapshot(), timeout=8)
+    except Exception:
+        snapshot = None
+    text = _server_text(settings, kb.channels(), snapshot)
     await message.answer(text, parse_mode=None)
 
 

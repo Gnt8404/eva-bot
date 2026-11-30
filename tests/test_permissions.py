@@ -110,6 +110,13 @@ def test_console_denies_destructive_or_shell_commands(settings: Settings) -> Non
             validate_command(command)
 
 
+def test_console_allows_whitelist_member_commands() -> None:
+    assert validate_command("whitelist add Azi2605") == "whitelist add Azi2605"
+    assert validate_command("whitelist remove Azi2605") == "whitelist remove Azi2605"
+    with pytest.raises(ConsoleDenied):
+        validate_command("whitelist add ../bad")
+
+
 def test_console_requires_two_steps_and_executes(settings: Settings) -> None:
     settings.rcon_password = SecretStr("test-rcon")
     rcon = FakeRcon()

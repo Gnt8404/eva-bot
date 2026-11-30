@@ -36,6 +36,10 @@ _LP_RE = re.compile(
     r"^lp\s+user\s+([A-Za-z0-9_]{3,16})\s+parent\s+set\s+([A-Za-z0-9_-]{1,32})$",
     re.IGNORECASE,
 )
+_WHITELIST_MEMBER_RE = re.compile(
+    r"^whitelist\s+(add|remove)\s+([A-Za-z0-9_]{3,16})$",
+    re.IGNORECASE,
+)
 
 
 class ConsoleError(RuntimeError):
@@ -76,6 +80,8 @@ COMMANDS: tuple[CommandSpec, ...] = (
     CommandSpec("tps", "TPS"),
     CommandSpec("mspt", "MSPT"),
     CommandSpec("whitelist list", "Whitelist"),
+    CommandSpec("whitelist add <ник>", "Добавить в whitelist", needs_text=True),
+    CommandSpec("whitelist remove <ник>", "Убрать из whitelist", needs_text=True),
     CommandSpec("plugins", "Плагины"),
     CommandSpec("version", "Версия"),
     CommandSpec("save-all", "Сохранить мир"),
@@ -107,6 +113,10 @@ def validate_command(raw: str) -> str:
     lowered = command.lower()
     if lowered == "whitelist list":
         return "whitelist list"
+    whitelist = _WHITELIST_MEMBER_RE.match(command)
+    if whitelist:
+        action, nick = whitelist.groups()
+        return f"whitelist {action.lower()} {nick}"
     if lowered in _SIMPLE_COMMANDS:
         return lowered
     if _SAY_RE.match(command):

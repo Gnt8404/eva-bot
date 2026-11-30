@@ -10,7 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
-from app.bot.filters import IsAdmin
+from app.bot.filters import IsAdmin, IsOwner
 from app.bot.keyboards import (
     BTN_CONSOLE,
     CB_ADMIN,
@@ -474,6 +474,29 @@ async def console_entry(message: Message, settings: Settings, audit: AuditServic
         "Консоль Aetherlyn. Каждая команда требует подтверждения и пишется в audit.",
         reply_markup=console_commands(items),
     )
+
+
+@router.message(Command("console"), IsOwner())
+async def console_command(
+    message: Message,
+    settings: Settings,
+    console: ConsoleService,
+) -> None:
+    actor_id = message.from_user.id if message.from_user else 0
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        items = [(i, spec.title, spec.destructive) for i, spec in enumerate(COMMANDS)]
+        await message.answer(
+            "Консоль Aetherlyn. Используйте /console <команда> или выберите кнопку ниже.",
+            reply_markup=console_commands(items),
+        )
+        return
+    try:
+        pending = await console.prepare(actor_id, parts[1].strip())
+    except ConsoleError as exc:
+        await message.answer(f"Отклонено: {exc}")
+        return
+    await _show_confirm(message, pending.command, pending.token)
 
 
 @router.callback_query(F.data == CB_CONSOLE)

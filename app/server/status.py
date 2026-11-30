@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import time
 from dataclasses import dataclass, field
@@ -14,7 +15,8 @@ from app.server.mcrcon import RconClient, RconError
 from app.server.pterodactyl import PanelError, PterodactylClient
 
 _LIST_RE = re.compile(r"There are\s+(\d+)\s+of a max of\s+(\d+)\s+players online", re.IGNORECASE)
-_TPS_RE = re.compile(r"TPS from last 1m, 5m, 15m:\s*([\d.]+)", re.IGNORECASE)
+_LIST_RU_RE = re.compile(r"Сейчас\s+(\d+)\s+из\s+(\d+)\s+игрок", re.IGNORECASE)
+_TPS_RE = re.compile(r"TPS from last 1m, 5m, 15m:\s*([\d.,]+)", re.IGNORECASE)
 _MSPT_RE = re.compile(r"(?:Server tick times|MSPT).*?([\d.]+)", re.IGNORECASE)
 
 
@@ -118,12 +120,21 @@ class StatusService:
             if tps_output:
                 match = _TPS_RE.search(tps_output)
                 if match:
-                    tps = float(match.group(1))
+                    with contextlib.suppress(ValueError):
+                        tps = float(match.group(1).replace(",", "."))
             mspt_output = await self._rcon("mspt")
             if mspt_output:
                 match = _MSPT_RE.search(mspt_output)
                 if match:
-                    mspt = float(match.group(1))
+                    with contextlib.suppress(ValueError):
+                        mspt = float(match.group(1).replace(",", "."))
+        if online is None and self.panel is not None and self.panel.ready:
+            list_output = await self._panel_console("list")
+            if list_output:
+                match = _LIST_RE.search(list_output) or _LIST_RU_RE.search(list_output)
+                if match:
+                    online, max_online = int(match.group(1)), int(match.group(2))
+                    sources.append("panel-console")
         if not sources:
             return ServerStatus(
                 available=False,
@@ -144,6 +155,14 @@ class StatusService:
             source="+".join(sources),
             error="; ".join(errors)[:300] or None,
         )
+
+    async def _panel_console(self, command: str) -> str | None:
+        if self.panel is None or not self.panel.ready:
+            return None
+        try:
+            return await asyncio.wait_for(self.panel.console_command(command), timeout=5)
+        except (PanelError, TimeoutError, OSError):
+            return None
 
     async def _rcon(self, command: str) -> str | None:
         try:
