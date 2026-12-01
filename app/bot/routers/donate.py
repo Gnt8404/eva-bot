@@ -26,9 +26,9 @@ from app.bot.media import FormError, text_value, validate_image
 from app.bot.states import DonationForm
 from app.config import Settings
 from app.notify import Notifier
-from app.tickets.cards import donation_card
-from app.tickets.model import Currency
-from app.tickets.service import DonationService
+from app.tickets.cards import donation_card, generic_card
+from app.tickets.model import Currency, TicketKind
+from app.tickets.service import DonationService, TicketService
 
 router = Router(name="donate")
 
@@ -176,6 +176,54 @@ async def donation_set(callback: CallbackQuery, settings: Settings) -> None:
     await callback.message.answer(
         _set_text(item), reply_markup=donation_set_menu(index, page), parse_mode=None
     )
+
+
+@router.callback_query(F.data.startswith("donate:buy:"))
+async def donation_buy(
+    callback: CallbackQuery,
+    settings: Settings,
+    tickets: TicketService,
+    notifier: Notifier,
+) -> None:
+    parts = (callback.data or "").split(":")
+    try:
+        index = int(parts[2])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный набор", show_alert=True)
+        return
+    sets = _catalog(settings)
+    if not 0 <= index < len(sets) or callback.from_user is None:
+        await callback.answer("Набор не найден", show_alert=True)
+        return
+    item = sets[index]
+    if not isinstance(item, dict):
+        await callback.answer("Набор не найден", show_alert=True)
+        return
+    armor = item.get("armor")
+    if not isinstance(armor, dict):
+        await callback.answer("У набора нет комплекта брони", show_alert=True)
+        return
+    label = f"Набор «{item.get('name')}» — комплект брони"
+    price = _price(armor.get("rub"), armor.get("uzs"), armor.get("stars"))
+    ticket = await tickets.create(
+        kind=TicketKind.SUPPORT,
+        user_id=callback.from_user.id,
+        subject="Покупка комплекта брони",
+        payload={
+            "Набор": str(item.get("name")),
+            "Редкость": str(item.get("rarity")),
+            "Цена": price,
+            "Telegram": f"@{callback.from_user.username}" if callback.from_user.username else "",
+        },
+    )
+    await notifier.owner(generic_card(ticket))
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            f"Заявка №{ticket.id} на покупку отправлена владельцу.\n"
+            f"{label}\nЦена: {price}\n"
+            "Оплата — по реквизитам в разделе «Донаты». После оплаты отправьте чек владельцу."
+        )
 
 
 @router.callback_query(F.data == CB_DONATE_REQUISITES)

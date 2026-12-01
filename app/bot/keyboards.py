@@ -225,6 +225,12 @@ def donation_catalog_menu(
 def donation_set_menu(index: int, page: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Купить комплект",
+                    callback_data=f"donate:buy:{index}:{page}",
+                )
+            ],
             [InlineKeyboardButton(text="К каталогу", callback_data=f"donate:catalog:{page}")],
             [InlineKeyboardButton(text="Донаты", callback_data="donate:menu")],
         ]
@@ -254,6 +260,7 @@ def packages_menu(packages: list[tuple[str, str]]) -> InlineKeyboardMarkup:
             row = []
     if row:
         rows.append(row)
+    rows.append([InlineKeyboardButton(text="Броня и оружие", callback_data="donate:catalog:0")])
     rows.append([InlineKeyboardButton(text="Отмена", callback_data=CB_CANCEL)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
