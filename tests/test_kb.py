@@ -108,6 +108,9 @@ def test_admin_plugins_are_hidden_from_players(kb: KnowledgeBase) -> None:
     full = {item["name"] for item in kb.plugins(include_admin=True)}
     assert "LuckPerms" not in visible
     assert "WorldEdit" not in visible
+    assert "SimpleLogin" not in visible
+    assert "GrimAC" not in visible
+    assert "CoreProtect-CE" not in visible
     assert "LuckPerms" in full
     assert "WorldEdit" in full
     assert "Geyser" in visible

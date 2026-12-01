@@ -113,8 +113,29 @@ def test_console_denies_destructive_or_shell_commands(settings: Settings) -> Non
 def test_console_allows_whitelist_member_commands() -> None:
     assert validate_command("whitelist add Azi2605") == "whitelist add Azi2605"
     assert validate_command("whitelist remove Azi2605") == "whitelist remove Azi2605"
+    assert validate_command("swl add Azi2605") == "swl add Azi2605"
     with pytest.raises(ConsoleDenied):
         validate_command("whitelist add ../bad")
+
+
+def test_owner_can_prepare_any_console_command(settings: Settings) -> None:
+    service = ConsoleService(settings, rcon=FakeRcon())
+    pending = asyncio.run(service.prepare(settings.owner_id, "/op Azi2605"))
+    assert pending.command == "op Azi2605"
+
+
+def test_admin_whitelist_automation_is_limited(settings: Settings) -> None:
+    settings.admin_ids = "777"
+    settings.panel_key = SecretStr("test-panel")
+    panel = FakePanel()
+    service = ConsoleService(settings, rcon=FailingRcon(), panel=panel)  # type: ignore[arg-type]
+    output = asyncio.run(
+        service.run_automated(777, "swl add Azi2605", purpose="whitelist:1", allow_admin=True)
+    )
+    assert panel.commands == ["swl add Azi2605"]
+    assert "3 of a max of 20" in output
+    with pytest.raises(ConsoleDenied):
+        asyncio.run(service.run_automated(777, "op Azi2605", purpose="bad", allow_admin=True))
 
 
 def test_console_requires_two_steps_and_executes(settings: Settings) -> None:

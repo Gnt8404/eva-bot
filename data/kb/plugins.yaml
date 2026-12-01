@@ -1,4 +1,4 @@
-plugins:
+﻿plugins:
   - name: AdvancedTeleport
     version: "6.2.0"
     description: "телепорты: /tpa, /spawn, /home, /warp"
@@ -58,6 +58,7 @@ plugins:
     description: "перезапуск по расписанию"
     admin_only: true
   - name: SimpleLogin
+    admin_only: true
     version: "1.16.7"
     description: "авторизация /login и /register"
   - name: SkinsRestorer

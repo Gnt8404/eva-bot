@@ -1,4 +1,4 @@
-"""Allowlisted Minecraft console access for the owner only."""
+"""Owner-only Minecraft console: arbitrary typed commands, strict automated flows."""
 
 from __future__ import annotations
 
@@ -38,6 +38,14 @@ _LP_RE = re.compile(
 )
 _WHITELIST_MEMBER_RE = re.compile(
     r"^whitelist\s+(add|remove)\s+([A-Za-z0-9_]{3,16})$",
+    re.IGNORECASE,
+)
+_SWL_MEMBER_RE = re.compile(
+    r"^swl\s+(add|remove)\s+([A-Za-z0-9_]{3,16})$",
+    re.IGNORECASE,
+)
+_AUTOMATED_WHITELIST_RE = re.compile(
+    r"^(?:whitelist|swl)\s+add\s+([A-Za-z0-9_]{3,16})$",
     re.IGNORECASE,
 )
 
@@ -82,6 +90,8 @@ COMMANDS: tuple[CommandSpec, ...] = (
     CommandSpec("whitelist list", "Whitelist"),
     CommandSpec("whitelist add <ник>", "Добавить в whitelist", needs_text=True),
     CommandSpec("whitelist remove <ник>", "Убрать из whitelist", needs_text=True),
+    CommandSpec("swl add <ник>", "Добавить в белый список (swl)", needs_text=True),
+    CommandSpec("swl remove <ник>", "Убрать из белого списка (swl)", needs_text=True),
     CommandSpec("plugins", "Плагины"),
     CommandSpec("version", "Версия"),
     CommandSpec("save-all", "Сохранить мир"),
@@ -99,8 +109,12 @@ def is_destructive(command: str) -> bool:
     return first in _DESTRUCTIVE
 
 
-def validate_command(raw: str) -> str:
-    """Normalise a console command against the deterministic allowlist."""
+def validate_command(raw: str, *, allow_any: bool = False) -> str:
+    """Normalise a console command; ``allow_any`` is only for owner UI input.
+
+    The strict default remains for automated flows (donations, whitelist), so an
+    injected value can never smuggle arbitrary console commands into fulfilment.
+    """
     if not raw or not raw.strip():
         raise ConsoleDenied("Пустая команда")
     command = raw.strip()
@@ -110,6 +124,10 @@ def validate_command(raw: str) -> str:
         raise ConsoleDenied("Управляющие символы запрещены")
     if ";" in command or "`" in command or "$(" in command:
         raise ConsoleDenied("Составные команды запрещены")
+    if allow_any and command.startswith("/"):
+        command = command[1:].lstrip()
+        if not command:
+            raise ConsoleDenied("Пустая команда")
     lowered = command.lower()
     if lowered == "whitelist list":
         return "whitelist list"
@@ -117,6 +135,12 @@ def validate_command(raw: str) -> str:
     if whitelist:
         action, nick = whitelist.groups()
         return f"whitelist {action.lower()} {nick}"
+    swl = _SWL_MEMBER_RE.match(command)
+    if swl:
+        action, nick = swl.groups()
+        return f"swl {action.lower()} {nick}"
+    if allow_any:
+        return command
     if lowered in _SIMPLE_COMMANDS:
         return lowered
     if _SAY_RE.match(command):
@@ -178,7 +202,7 @@ class ConsoleService:
     async def prepare(self, actor_id: int, raw: str) -> PendingCommand:
         await self._require_owner(actor_id, "console", raw)
         try:
-            command = validate_command(raw)
+            command = validate_command(raw, allow_any=True)
         except ConsoleDenied:
             await self._record(actor_id, "console_denied", raw[:120], "error")
             raise
@@ -219,13 +243,28 @@ class ConsoleService:
         await self._require_owner(actor_id, "console_cancel", token)
         self._pending.pop(token, None)
 
-    async def run_automated(self, actor_id: int, raw: str, *, purpose: str) -> str:
+    async def run_automated(
+        self,
+        actor_id: int,
+        raw: str,
+        *,
+        purpose: str,
+        allow_admin: bool = False,
+    ) -> str:
         """Execute an allowlisted command after an explicit owner confirmation event.
 
-        Used for fulfilment of an already confirmed donation. The owner button press
-        is the confirmation; there is no second interactive step.
+        Used for fulfillment of an already confirmed donation and whitelist
+        approval. ``allow_admin`` only permits the narrow ``swl add`` flow.
         """
-        await self._require_owner(actor_id, "console_automated", raw)
+        if allow_admin:
+            if not self.settings.is_admin(actor_id):
+                await self._record(actor_id, "console_automated_denied", raw[:120], "denied")
+                raise PermissionDenied("Недостаточно прав")
+            if not _AUTOMATED_WHITELIST_RE.match(raw.strip()):
+                await self._record(actor_id, "console_automated_denied", raw[:120], "denied")
+                raise ConsoleDenied("Администратор может добавлять только в белый список")
+        else:
+            await self._require_owner(actor_id, "console_automated", raw)
         command = validate_command(raw)
         await self._record(actor_id, f"console_automated:{purpose}", command[:120], "ok")
         return await self._execute(actor_id, command, audit=False)

@@ -34,6 +34,7 @@ from app.db.session import Database
 from app.kb.learn import LearningService
 from app.kb.store import KnowledgeBase
 from app.notify import Notifier
+from app.security.access import PermissionDenied
 from app.security.admins import AdminService
 from app.security.audit import AuditService
 from app.server.commands import COMMANDS, ConsoleError, ConsoleService
@@ -471,7 +472,7 @@ async def console_entry(message: Message, settings: Settings, audit: AuditServic
         return
     items = [(i, spec.title, spec.destructive) for i, spec in enumerate(COMMANDS)]
     await message.answer(
-        "Консоль Aetherlyn. Каждая команда требует подтверждения и пишется в audit.",
+        "Консоль Aetherlyn. Введите любую команду сервера; каждая требует подтверждения и пишется в audit.",
         reply_markup=console_commands(items),
     )
 
@@ -699,6 +700,7 @@ async def whitelist_decision_callback(
     settings: Settings,
     audit: AuditService,
     tickets: TicketService,
+    console: ConsoleService,
     notifier: Notifier,
 ) -> None:
     if not _admin(settings, callback.from_user.id if callback.from_user else None):
@@ -721,10 +723,47 @@ async def whitelist_decision_callback(
     if ticket is None or ticket.kind != TicketKind.WHITELIST.value:
         await callback.answer("Заявка не найдена", show_alert=True)
         return
-    await tickets.decide(ticket_id, status=status, decided_by=callback.from_user.id)
+    actor_id = callback.from_user.id if callback.from_user else 0
+    nickname = str((ticket.payload or {}).get("nickname") or "").strip()
+    if action == "approve":
+        if not nickname:
+            await callback.answer("В заявке нет ника", show_alert=True)
+            return
+        try:
+            output = await console.run_automated(
+                actor_id,
+                f"swl add {nickname}",
+                purpose=f"whitelist:{ticket_id}",
+                allow_admin=True,
+            )
+        except (ConsoleError, PermissionDenied) as exc:
+            await callback.answer(f"Не удалось добавить в белый список: {exc}", show_alert=True)
+            await notifier.owner(
+                f"Не удалось добавить <b>{escape(nickname)}</b> в белый список "
+                f"по заявке #{ticket_id}: {escape(str(exc))}"
+            )
+            return
+        lowered = output.lower()
+        if any(marker in lowered for marker in ("unknown command", "неизвестная команда", "error")):
+            await callback.answer(
+                "Сервер не подтвердил добавление в белый список. Проверьте консоль.",
+                show_alert=True,
+            )
+            await notifier.owner(
+                f"Команда swl add для <b>{escape(nickname)}</b> вернула ошибку: "
+                f"{escape(output[:500])}"
+            )
+            return
+    await tickets.decide(ticket_id, status=status, decided_by=actor_id)
     await notifier.user(
         ticket.user_id, decision_message(TicketKind.WHITELIST.value, status.value, ticket_id)
     )
+    if action == "approve" and nickname:
+        await notifier.user(
+            ticket.user_id,
+            f"Вы добавлены в белый список Aetherlyn. Ник: {nickname}. "
+            "Заходите на сервер: Java — aetherlyn.mcmod.ru, Bedrock — 107.161.154.218:25758.",
+        )
     await callback.answer("Решение сохранено")
     if isinstance(callback.message, Message):
         await callback.message.edit_reply_markup(reply_markup=None)
