@@ -21,6 +21,9 @@ def test_catalog_has_all_owner_sets() -> None:
         assert item["armor"]["uzs"] > 0
         assert item["armor"]["stars"] > 0
 
+    assert max(item["armor"]["rub"] for item in sets) <= 800
+    assert max(part["rub"] for item in sets for part in item["items"]) <= 800
+
     order = ["Редкий", "Эпический", "Легендарный", "Мифический", "Особый"]
     for lower, higher in pairwise(order):
         low_max = max(
