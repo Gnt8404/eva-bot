@@ -82,6 +82,9 @@ class PterodactylClient:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._cache = TTLCache()
+        self._console_lock = asyncio.Lock()
+        self._console_last_at = 0.0
+        self._console_interval = 3.0
         base = settings.panel_base.rstrip("/")
         # Both common panel layouts are accepted: /api/client and a server-scoped base.
         self._servers_base = base if base.endswith("/servers") else f"{base}/servers"
@@ -293,7 +296,32 @@ class PterodactylClient:
         self._cache.clear()
 
     async def console_command(self, command: str) -> str:
-        """Run a command through the panel console WebSocket and capture output.
+        """Run one command through the panel console, respecting its rate limit.
+
+        Pterodactyl's ``/websocket`` endpoint returns 429 when many short-lived
+        console sessions are opened. Serialise calls and wait/retry so a burst of
+        owner commands does not silently lose output.
+        """
+        async with self._console_lock:
+            for attempt in range(3):
+                delay = self._console_interval - (
+                    asyncio.get_running_loop().time() - self._console_last_at
+                )
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                try:
+                    output = await self._console_command_once(command)
+                    self._console_last_at = asyncio.get_running_loop().time()
+                    return output
+                except PanelForbidden as exc:
+                    self._console_last_at = asyncio.get_running_loop().time()
+                    if "429" not in str(exc) or attempt == 2:
+                        raise
+                    await asyncio.sleep(6.0)
+            raise PanelForbidden("Panel console is rate-limited")
+
+    async def _console_command_once(self, command: str) -> str:
+        """Open one panel console WebSocket and capture the command output.
 
         The hosting firewall blocks the external RCON port, but its Pterodactyl
         Wings websocket is reachable with the same API key. This is still

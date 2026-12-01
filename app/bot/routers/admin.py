@@ -470,7 +470,7 @@ async def console_entry(message: Message, settings: Settings, audit: AuditServic
         )
         await message.answer("Консоль доступна только владельцу.")
         return
-    items = [(i, spec.title, spec.destructive) for i, spec in enumerate(COMMANDS)]
+    items = [(i, spec.title, spec.destructive, spec.command) for i, spec in enumerate(COMMANDS)]
     await message.answer(
         "Консоль Aetherlyn. Введите любую команду сервера; каждая требует подтверждения и пишется в audit.",
         reply_markup=console_commands(items),
@@ -486,7 +486,7 @@ async def console_command(
     actor_id = message.from_user.id if message.from_user else 0
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) < 2 or not parts[1].strip():
-        items = [(i, spec.title, spec.destructive) for i, spec in enumerate(COMMANDS)]
+        items = [(i, spec.title, spec.destructive, spec.command) for i, spec in enumerate(COMMANDS)]
         await message.answer(
             "Консоль Aetherlyn. Используйте /console <команда> или выберите кнопку ниже.",
             reply_markup=console_commands(items),
@@ -507,7 +507,7 @@ async def console_callback(
     if not _owner(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
-    items = [(i, spec.title, spec.destructive) for i, spec in enumerate(COMMANDS)]
+    items = [(i, spec.title, spec.destructive, spec.command) for i, spec in enumerate(COMMANDS)]
     await callback.answer()
     if isinstance(callback.message, Message):
         await callback.message.edit_text(
@@ -535,14 +535,20 @@ async def console_choose(
     if not _owner(settings, callback.from_user.id if callback.from_user else None):
         await _deny(callback, settings, audit)
         return
-    raw = (callback.data or "").split(":")[-1]
-    if not raw.isdigit() or int(raw) >= len(COMMANDS):
-        await callback.answer("Неизвестная команда", show_alert=True)
+    parts = (callback.data or "").split(":")
+    if len(parts) != 4 or not parts[2].isdigit() or int(parts[2]) >= len(COMMANDS):
+        await callback.answer("Кнопка устарела. Откройте /console заново.", show_alert=True)
         return
-    spec = COMMANDS[int(raw)]
+    index = int(parts[2])
+    spec = COMMANDS[index]
+    from app.server.commands import command_token
+
+    if command_token(spec.command) != parts[3]:
+        await callback.answer("Кнопка устарела. Откройте /console заново.", show_alert=True)
+        return
     if spec.needs_text:
         await state.set_state(ConsoleForm.argument)
-        await state.update_data(command_index=int(raw))
+        await state.update_data(command_text=spec.command)
         await callback.answer()
         if isinstance(callback.message, Message):
             await callback.message.answer(f"Введите команду полностью, например: {spec.command}")
@@ -568,8 +574,7 @@ async def console_argument(
         return
     actor_id = message.from_user.id if message.from_user else 0
     data = await state.get_data()
-    index = int(data.get("command_index") or -1)
-    if index < 0 or index >= len(COMMANDS):
+    if not data.get("command_text"):
         await state.clear()
         await message.answer("Команда не найдена.")
         return

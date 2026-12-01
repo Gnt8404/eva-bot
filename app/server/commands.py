@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import time
@@ -81,6 +82,11 @@ class PendingCommand:
     @property
     def destructive(self) -> bool:
         return is_destructive(self.command)
+
+
+def command_token(command: str) -> str:
+    """Short stable token for a console command callback."""
+    return hashlib.sha1(command.encode("utf-8")).hexdigest()[:10]
 
 
 COMMANDS: tuple[CommandSpec, ...] = (
@@ -258,12 +264,13 @@ class ConsoleService:
             if not self.settings.is_admin(actor_id):
                 await self._record(actor_id, "console_automated_denied", raw[:120], "denied")
                 raise PermissionDenied("Недостаточно прав")
-            if not _AUTOMATED_WHITELIST_RE.match(raw.strip()):
+            command = validate_command(raw, allow_any=True)
+            if not self.settings.is_owner(actor_id) and not _AUTOMATED_WHITELIST_RE.match(command):
                 await self._record(actor_id, "console_automated_denied", raw[:120], "denied")
                 raise ConsoleDenied("Администратор может добавлять только в белый список")
         else:
             await self._require_owner(actor_id, "console_automated", raw)
-        command = validate_command(raw)
+            command = validate_command(raw)
         await self._record(actor_id, f"console_automated:{purpose}", command[:120], "ok")
         return await self._execute(actor_id, command, audit=False)
 

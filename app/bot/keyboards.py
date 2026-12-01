@@ -257,13 +257,18 @@ def back_to_plugins() -> InlineKeyboardMarkup:
     )
 
 
-def console_commands(commands: list[tuple[int, str, bool]]) -> InlineKeyboardMarkup:
+def console_commands(commands: list[tuple[int, str, bool, str]]) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     row: list[InlineKeyboardButton] = []
-    for index, title, destructive in commands:
+    from app.server.commands import command_token
+
+    for index, title, destructive, command in commands:
         prefix = "! " if destructive else ""
         row.append(
-            InlineKeyboardButton(text=f"{prefix}{title}", callback_data=f"console:cmd:{index}")
+            InlineKeyboardButton(
+                text=f"{prefix}{title}",
+                callback_data=f"console:cmd:{index}:{command_token(command)}",
+            )
         )
         if len(row) == 2:
             rows.append(row)
