@@ -21,6 +21,7 @@ def test_catalog_has_all_owner_sets() -> None:
         assert item["armor"]["uzs"] > 0
         assert item["armor"]["stars"] > 0
 
+    assert min(part["rub"] for item in sets for part in item["items"]) >= 40
     assert max(item["armor"]["rub"] for item in sets) <= 800
     assert max(part["rub"] for item in sets for part in item["items"]) <= 800
 

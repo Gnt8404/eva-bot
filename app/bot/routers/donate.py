@@ -49,8 +49,21 @@ def _catalog(settings: Settings) -> list[dict[str, Any]]:
     return sets if isinstance(sets, list) else []
 
 
+CATALOG_MIN_RUB = 40
+CATALOG_MAX_RUB = 800
+
+
 def _price(rub: object, uzs: object, stars: object) -> str:
-    return f"{rub} ₽ / {uzs} сум / {stars} ⭐"
+    """Return one catalog price in the owner's 40..800 RUB range.
+
+    The YAML is already priced by rarity, but this clamp is the last line of
+    defence against stale/imported rows ever showing a price outside the limit.
+    """
+    try:
+        value = max(CATALOG_MIN_RUB, min(CATALOG_MAX_RUB, int(float(str(rub)))))
+    except (TypeError, ValueError):
+        value = CATALOG_MAX_RUB
+    return f"{value} ₽ / {value * 135} сум / {max(1, round(value * 0.67))} ⭐"
 
 
 def _catalog_text(sets: list[dict[str, Any]], page: int, page_size: int = 8) -> str:
