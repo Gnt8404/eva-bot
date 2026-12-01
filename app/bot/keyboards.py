@@ -222,17 +222,38 @@ def donation_catalog_menu(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def donation_set_menu(index: int, page: int) -> InlineKeyboardMarkup:
+def donation_set_menu(
+    index: int, page: int, items: list[tuple[int, str]] | None = None
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text="Купить комплект",
+                callback_data=f"donate:buy:{index}:{page}",
+            )
+        ]
+    ]
+    for item_index, label in items or []:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"Купить: {label}"[:60],
+                    callback_data=f"donate:buyitem:{index}:{item_index}",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton(text="К каталогу", callback_data=f"donate:catalog:{page}")])
+    rows.append([InlineKeyboardButton(text="Донаты", callback_data="donate:menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def shop_decision(ticket_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(
-                    text="Купить комплект",
-                    callback_data=f"donate:buy:{index}:{page}",
-                )
-            ],
-            [InlineKeyboardButton(text="К каталогу", callback_data=f"donate:catalog:{page}")],
-            [InlineKeyboardButton(text="Донаты", callback_data="donate:menu")],
+                InlineKeyboardButton(text="Принять", callback_data=f"shop:accept:{ticket_id}"),
+                InlineKeyboardButton(text="Отклонить", callback_data=f"shop:reject:{ticket_id}"),
+            ]
         ]
     )
 

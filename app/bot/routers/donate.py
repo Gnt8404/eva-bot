@@ -21,6 +21,7 @@ from app.bot.keyboards import (
     donation_catalog_menu,
     donation_set_menu,
     packages_menu,
+    shop_decision,
 )
 from app.bot.media import FormError, text_value, validate_image
 from app.bot.states import DonationForm
@@ -173,8 +174,16 @@ async def donation_set(callback: CallbackQuery, settings: Settings) -> None:
     item = sets[index]
     if not isinstance(item, dict):
         return
+    entries = item.get("items", [])
+    item_buttons = [
+        (item_index, str(entry.get("slot") or ""))
+        for item_index, entry in enumerate(entries)
+        if isinstance(entry, dict)
+    ]
     await callback.message.answer(
-        _set_text(item), reply_markup=donation_set_menu(index, page), parse_mode=None
+        _set_text(item),
+        reply_markup=donation_set_menu(index, page, item_buttons),
+        parse_mode=None,
     )
 
 
@@ -216,11 +225,62 @@ async def donation_buy(
             "Telegram": f"@{callback.from_user.username}" if callback.from_user.username else "",
         },
     )
-    await notifier.owner(generic_card(ticket))
+    await notifier.owner(generic_card(ticket), markup=shop_decision(ticket.id))
     await callback.answer()
     if isinstance(callback.message, Message):
         await callback.message.answer(
             f"Заявка №{ticket.id} на покупку отправлена владельцу.\n"
+            f"{label}\nЦена: {price}\n"
+            "Оплата — по реквизитам в разделе «Донаты». После оплаты отправьте чек владельцу."
+        )
+
+
+@router.callback_query(F.data.startswith("donate:buyitem:"))
+async def donation_buy_item(
+    callback: CallbackQuery,
+    settings: Settings,
+    tickets: TicketService,
+    notifier: Notifier,
+) -> None:
+    parts = (callback.data or "").split(":")
+    try:
+        set_index = int(parts[2])
+        item_index = int(parts[3])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный предмет", show_alert=True)
+        return
+    sets = _catalog(settings)
+    if (
+        callback.from_user is None
+        or not 0 <= set_index < len(sets)
+        or not isinstance(sets[set_index], dict)
+    ):
+        await callback.answer("Набор не найден", show_alert=True)
+        return
+    item = sets[set_index]
+    entries = item.get("items", [])
+    if not 0 <= item_index < len(entries) or not isinstance(entries[item_index], dict):
+        await callback.answer("Предмет не найден", show_alert=True)
+        return
+    entry = entries[item_index]
+    label = f"{item.get('name')}: {entry.get('slot')}"
+    price = _price(entry.get("rub"), entry.get("uzs"), entry.get("stars"))
+    ticket = await tickets.create(
+        kind=TicketKind.SUPPORT,
+        user_id=callback.from_user.id,
+        subject="Покупка предмета",
+        payload={
+            "Набор": str(item.get("name")),
+            "Предмет": str(entry.get("slot")),
+            "Цена": price,
+            "Telegram": f"@{callback.from_user.username}" if callback.from_user.username else "",
+        },
+    )
+    await notifier.owner(generic_card(ticket), markup=shop_decision(ticket.id))
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            f"Заявка №{ticket.id} на покупку предмета отправлена владельцу.\n"
             f"{label}\nЦена: {price}\n"
             "Оплата — по реквизитам в разделе «Донаты». После оплаты отправьте чек владельцу."
         )

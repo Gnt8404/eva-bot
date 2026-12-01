@@ -25,6 +25,7 @@ from app.bot.keyboards import (
     donation_decision,
     question_decision,
     report_decision,
+    shop_decision,
     whitelist_decision,
 )
 from app.bot.states import AdminForm, BroadcastForm, ConsoleForm, FaqAnswer
@@ -293,6 +294,8 @@ async def admin_tickets(
             card, mark = whitelist_card(ticket), whitelist_decision(ticket.id)
         elif ticket.kind == TicketKind.QUESTION.value:
             card, mark = question_card(ticket), question_decision(ticket.id)
+        elif ticket.kind == TicketKind.SUPPORT.value:
+            card, mark = generic_card(ticket), shop_decision(ticket.id)
         elif ticket.kind == TicketKind.DONATION.value:
             async with database.session() as session:
                 donation = await session.scalar(
@@ -306,6 +309,54 @@ async def admin_tickets(
         else:
             card, mark = generic_card(ticket), None
         await callback.message.answer(card, reply_markup=mark)
+
+
+@router.callback_query(IsOwner(), F.data.startswith("shop:"))
+async def shop_decide(
+    callback: CallbackQuery,
+    tickets: TicketService,
+    notifier: Notifier,
+) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) != 3 or callback.from_user is None:
+        await callback.answer("Некорректная заявка", show_alert=True)
+        return
+    action, raw_id = parts[1], parts[2]
+    if not raw_id.isdigit():
+        await callback.answer("Некорректная заявка", show_alert=True)
+        return
+    ticket = await tickets.get(int(raw_id))
+    if ticket is None or ticket.status != TicketStatus.PENDING.value:
+        await callback.answer("Заявка уже обработана", show_alert=True)
+        return
+    if action == "accept":
+        await tickets.decide(
+            ticket.id,
+            status=TicketStatus.APPROVED,
+            decided_by=callback.from_user.id,
+            note="Покупка принята",
+        )
+        await notifier.user(
+            ticket.user_id,
+            f"Заявка №{ticket.id} принята. Оплата — по реквизитам в разделе «Донаты». "
+            "После оплаты отправьте чек владельцу; выдача — после проверки.",
+        )
+        text = "Заявка принята"
+    elif action == "reject":
+        await tickets.decide(
+            ticket.id,
+            status=TicketStatus.REJECTED,
+            decided_by=callback.from_user.id,
+            note="Покупка отклонена",
+        )
+        await notifier.user(ticket.user_id, f"Заявка №{ticket.id} отклонена владельцем.")
+        text = "Заявка отклонена"
+    else:
+        await callback.answer("Неизвестное действие", show_alert=True)
+        return
+    if isinstance(callback.message, Message):
+        await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer(text)
 
 
 @router.callback_query(F.data == "admin:reindex")
