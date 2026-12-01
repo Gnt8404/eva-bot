@@ -190,7 +190,43 @@ def donate_menu() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [InlineKeyboardButton(text="Я оплатил", callback_data=CB_DONATE_PAID)],
             [InlineKeyboardButton(text="Показать реквизиты", callback_data=CB_DONATE_REQUISITES)],
+            [InlineKeyboardButton(text="Каталог предметов", callback_data="donate:catalog:0")],
             [InlineKeyboardButton(text="Главное меню", callback_data="menu:main")],
+        ]
+    )
+
+
+def donation_catalog_menu(
+    sets: list[tuple[int, str, str]], page: int, pages: int
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    row: list[InlineKeyboardButton] = []
+    for index, name, rarity in sets:
+        label = f"{name} · {rarity}" if rarity else name
+        row.append(
+            InlineKeyboardButton(text=label[:60], callback_data=f"donate:set:{index}:{page}")
+        )
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    nav: list[InlineKeyboardButton] = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="Назад", callback_data=f"donate:catalog:{page - 1}"))
+    if page + 1 < pages:
+        nav.append(InlineKeyboardButton(text="Далее", callback_data=f"donate:catalog:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(text="Донаты", callback_data="donate:menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def donation_set_menu(index: int, page: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="К каталогу", callback_data=f"donate:catalog:{page}")],
+            [InlineKeyboardButton(text="Донаты", callback_data="donate:menu")],
         ]
     )
 

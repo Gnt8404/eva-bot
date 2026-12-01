@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
+import yaml
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -14,6 +18,8 @@ from app.bot.keyboards import (
     cancel_menu,
     currency_menu,
     donate_menu,
+    donation_catalog_menu,
+    donation_set_menu,
     packages_menu,
 )
 from app.bot.media import FormError, text_value, validate_image
@@ -34,6 +40,62 @@ def _currency(value: object) -> Currency:
         return Currency.RUB
 
 
+def _catalog(settings: Settings) -> list[dict[str, Any]]:
+    path = Path(settings.kb_dir) / "donate_privileges.yaml"
+    if not path.is_file():
+        return []
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    sets = loaded.get("sets", [])
+    return sets if isinstance(sets, list) else []
+
+
+def _price(rub: object, uzs: object, stars: object) -> str:
+    return f"{rub} ₽ / {uzs} сум / {stars} ⭐"
+
+
+def _catalog_text(sets: list[dict[str, Any]], page: int, page_size: int = 8) -> str:
+    start = page * page_size
+    lines = [
+        "Каталог донат-предметов Aetherlyn.",
+        "Наборы брони и оружия. Цены указаны за предмет; броня — за полный комплект.",
+        "",
+    ]
+    for number, item in enumerate(sets[start : start + page_size], start=start + 1):
+        lines.append(f"{number}. {item.get('name')} · {item.get('rarity')}")
+    lines.extend(["", "Источник: #Aetherlyn #donate"])
+    return "\n".join(lines)
+
+
+def _set_text(item: dict[str, Any]) -> str:
+    lines = [f"Набор «{item.get('name')}»", f"Редкость: {item.get('rarity')}"]
+    armor = item.get("armor")
+    if isinstance(armor, dict):
+        lines.append(
+            f"Броня (комплект): {_price(armor.get('rub'), armor.get('uzs'), armor.get('stars'))}"
+        )
+    enchantments = item.get("armor_enchantments")
+    if enchantments:
+        lines.append(f"Зачарования брони: {enchantments}")
+    lines.extend(["", "Предметы:"])
+    for entry in item.get("items", []):
+        if not isinstance(entry, dict):
+            continue
+        lines.append(
+            f"• {entry.get('slot')} — {_price(entry.get('rub'), entry.get('uzs'), entry.get('stars'))}"
+        )
+        description = str(entry.get("description") or "")
+        if description:
+            lines.append(f"  {description[:220]}")
+    lines.extend(
+        [
+            "",
+            "Промокод и выдача — после оплаты и проверки чека.",
+            "Источник: #Aetherlyn #donate",
+        ]
+    )
+    return "\n".join(lines)[:3900]
+
+
 async def _send_donation(message: Message, donations: DonationService) -> None:
     await message.answer(donations.message, reply_markup=donate_menu())
     await message.answer(
@@ -52,6 +114,55 @@ async def donate_callback(callback: CallbackQuery, donations: DonationService) -
     await callback.answer()
     if isinstance(callback.message, Message):
         await _send_donation(callback.message, donations)
+
+
+@router.callback_query(F.data.startswith("donate:catalog:"))
+async def donation_catalog(callback: CallbackQuery, settings: Settings) -> None:
+    raw = (callback.data or "").split(":")[-1]
+    try:
+        page = max(0, int(raw))
+    except ValueError:
+        page = 0
+    sets = _catalog(settings)
+    await callback.answer()
+    if not isinstance(callback.message, Message):
+        return
+    if not sets:
+        await callback.message.answer("Каталог пока пуст. Передал вопрос администратору.")
+        return
+    page_size = 8
+    pages = max(1, (len(sets) + page_size - 1) // page_size)
+    page = min(page, pages - 1)
+    start = page * page_size
+    buttons = [
+        (start + offset, str(item.get("name") or ""), str(item.get("rarity") or ""))
+        for offset, item in enumerate(sets[start : start + page_size])
+        if isinstance(item, dict)
+    ]
+    await callback.message.answer(
+        _catalog_text(sets, page), reply_markup=donation_catalog_menu(buttons, page, pages)
+    )
+
+
+@router.callback_query(F.data.startswith("donate:set:"))
+async def donation_set(callback: CallbackQuery, settings: Settings) -> None:
+    parts = (callback.data or "").split(":")
+    try:
+        index = int(parts[2])
+        page = int(parts[3])
+    except (IndexError, ValueError):
+        await callback.answer("Некорректный набор", show_alert=True)
+        return
+    sets = _catalog(settings)
+    await callback.answer()
+    if not isinstance(callback.message, Message) or not 0 <= index < len(sets):
+        return
+    item = sets[index]
+    if not isinstance(item, dict):
+        return
+    await callback.message.answer(
+        _set_text(item), reply_markup=donation_set_menu(index, page), parse_mode=None
+    )
 
 
 @router.callback_query(F.data == CB_DONATE_REQUISITES)
