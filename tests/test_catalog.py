@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import yaml
@@ -19,6 +20,16 @@ def test_catalog_has_all_owner_sets() -> None:
         assert item["armor"]["rub"] > 0
         assert item["armor"]["uzs"] > 0
         assert item["armor"]["stars"] > 0
+
+    order = ["Редкий", "Эпический", "Легендарный", "Мифический", "Особый"]
+    for lower, higher in pairwise(order):
+        low_max = max(
+            max(part["rub"] for part in item["items"]) for item in sets if item["rarity"] == lower
+        )
+        high_min = min(
+            min(part["rub"] for part in item["items"]) for item in sets if item["rarity"] == higher
+        )
+        assert low_max < high_min, (lower, high_min)
 
 
 def test_console_buttons_follow_owner_request() -> None:
