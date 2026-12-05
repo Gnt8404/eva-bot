@@ -24,6 +24,11 @@ from app.db.session import Database
 logger = logging.getLogger(__name__)
 router = Router(name="start")
 
+GROUP_COMMANDS = (
+    "Ева в группе работает только по командам.\n"
+    "Доступно: /menu, /help, /server, /plugins, /donate, /report, /apply, /whitelist, /back."
+)
+
 WELCOME = (
     "Ева — помощник сервера Aetherlyn.\n"
     "Выберите раздел кнопками ниже или откройте /menu.\n"
@@ -63,11 +68,7 @@ async def cmd_start(
 ) -> None:
     await state.clear()
     if is_group(message):
-        if message.from_user is not None:
-            await message.answer(
-                "Меню Aetherlyn: выберите раздел кнопками ниже или откройте /menu.",
-                reply_markup=main_menu(settings.is_owner(message.from_user.id)),
-            )
+        await message.answer(GROUP_COMMANDS)
         return
     if not db_user.captcha_ok and message.from_user and message.from_user.id != settings.owner_id:
         await message.answer(
@@ -145,6 +146,9 @@ async def check_subscription(
 @router.callback_query(F.data == "menu:main")
 async def show_menu(event: Message | CallbackQuery, settings: Settings, state: FSMContext) -> None:
     await state.clear()
+    if isinstance(event, Message) and is_group(event):
+        await event.answer("Меню в группе открывается командами: /menu, /help, /server, /plugins.")
+        return
     markup = main_menu(settings.is_owner(event.from_user.id) if event.from_user else False)
     if isinstance(event, CallbackQuery):
         await event.answer()
@@ -164,9 +168,9 @@ async def cmd_help(message: Message, settings: Settings) -> None:
         "/back — как вернуться к месту смерти, /cancel — отменить действие.\n"
         "Админам: /admin — анкеты и жалобы.\n"
         "Владельцу: /console <любая команда> — консоль сервера с подтверждением.\n"
-        "В группе команды и меню работают так же; для возврата к месту смерти "
+        "В группе Ева отвечает только на команды; для возврата к месту смерти "
         "используйте игровую команду /back, если она доступна.",
-        reply_markup=main_menu(settings.is_owner(user_id)),
+        reply_markup=None if is_group(message) else main_menu(settings.is_owner(user_id)),
     )
 
 
@@ -174,7 +178,10 @@ async def cmd_help(message: Message, settings: Settings) -> None:
 async def cmd_cancel(message: Message, state: FSMContext, settings: Settings) -> None:
     await state.clear()
     user_id = message.from_user.id if message.from_user else 0
-    await message.answer("Действие отменено.", reply_markup=main_menu(settings.is_owner(user_id)))
+    await message.answer(
+        "Действие отменено.",
+        reply_markup=None if is_group(message) else main_menu(settings.is_owner(user_id)),
+    )
 
 
 @router.callback_query(F.data == "flow:cancel")

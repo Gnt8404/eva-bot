@@ -21,15 +21,14 @@ from app.bot.keyboards import (
     donation_catalog_menu,
     donation_set_menu,
     packages_menu,
-    shop_decision,
 )
 from app.bot.media import FormError, text_value, validate_image
 from app.bot.states import DonationForm
 from app.config import Settings
 from app.notify import Notifier
-from app.tickets.cards import donation_card, generic_card
-from app.tickets.model import Currency, TicketKind
-from app.tickets.service import DonationService, TicketService
+from app.tickets.cards import donation_card
+from app.tickets.model import Currency
+from app.tickets.service import DonationService
 
 router = Router(name="donate")
 
@@ -187,12 +186,39 @@ async def donation_set(callback: CallbackQuery, settings: Settings) -> None:
     )
 
 
+async def _begin_catalog_buy(
+    callback: CallbackQuery,
+    state: FSMContext,
+    *,
+    label: str,
+    rub: int,
+    uzs: int,
+    stars: int,
+    details: str,
+) -> None:
+    await state.set_state(DonationForm.nickname)
+    await state.update_data(
+        catalog_item={
+            "label": label,
+            "rub": rub,
+            "uzs": uzs,
+            "stars": stars,
+            "details": details,
+        }
+    )
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            f"Покупка: {label}\nЦена: {_price(rub, uzs, stars)}\nШаг 1/3. Введите игровой ник.",
+            reply_markup=cancel_menu(),
+        )
+
+
 @router.callback_query(F.data.startswith("donate:buy:"))
 async def donation_buy(
     callback: CallbackQuery,
     settings: Settings,
-    tickets: TicketService,
-    notifier: Notifier,
+    state: FSMContext,
 ) -> None:
     parts = (callback.data or "").split(":")
     try:
@@ -213,34 +239,22 @@ async def donation_buy(
         await callback.answer("У набора нет комплекта брони", show_alert=True)
         return
     label = f"Набор «{item.get('name')}» — комплект брони"
-    price = _price(armor.get("rub"), armor.get("uzs"), armor.get("stars"))
-    ticket = await tickets.create(
-        kind=TicketKind.SUPPORT,
-        user_id=callback.from_user.id,
-        subject="Покупка комплекта брони",
-        payload={
-            "Набор": str(item.get("name")),
-            "Редкость": str(item.get("rarity")),
-            "Цена": price,
-            "Telegram": f"@{callback.from_user.username}" if callback.from_user.username else "",
-        },
+    await _begin_catalog_buy(
+        callback,
+        state,
+        label=label,
+        rub=int(armor.get("rub") or 0),
+        uzs=int(armor.get("uzs") or 0),
+        stars=int(armor.get("stars") or 0),
+        details=f"Редкость: {item.get('rarity')}; зачарования: {item.get('armor_enchantments')}",
     )
-    await notifier.owner(generic_card(ticket), markup=shop_decision(ticket.id))
-    await callback.answer()
-    if isinstance(callback.message, Message):
-        await callback.message.answer(
-            f"Заявка №{ticket.id} на покупку отправлена владельцу.\n"
-            f"{label}\nЦена: {price}\n"
-            "Оплата — по реквизитам в разделе «Донаты». После оплаты отправьте чек владельцу."
-        )
 
 
 @router.callback_query(F.data.startswith("donate:buyitem:"))
 async def donation_buy_item(
     callback: CallbackQuery,
     settings: Settings,
-    tickets: TicketService,
-    notifier: Notifier,
+    state: FSMContext,
 ) -> None:
     parts = (callback.data or "").split(":")
     try:
@@ -264,26 +278,15 @@ async def donation_buy_item(
         return
     entry = entries[item_index]
     label = f"{item.get('name')}: {entry.get('slot')}"
-    price = _price(entry.get("rub"), entry.get("uzs"), entry.get("stars"))
-    ticket = await tickets.create(
-        kind=TicketKind.SUPPORT,
-        user_id=callback.from_user.id,
-        subject="Покупка предмета",
-        payload={
-            "Набор": str(item.get("name")),
-            "Предмет": str(entry.get("slot")),
-            "Цена": price,
-            "Telegram": f"@{callback.from_user.username}" if callback.from_user.username else "",
-        },
+    await _begin_catalog_buy(
+        callback,
+        state,
+        label=label,
+        rub=int(entry.get("rub") or 0),
+        uzs=int(entry.get("uzs") or 0),
+        stars=int(entry.get("stars") or 0),
+        details=str(entry.get("description") or ""),
     )
-    await notifier.owner(generic_card(ticket), markup=shop_decision(ticket.id))
-    await callback.answer()
-    if isinstance(callback.message, Message):
-        await callback.message.answer(
-            f"Заявка №{ticket.id} на покупку предмета отправлена владельцу.\n"
-            f"{label}\nЦена: {price}\n"
-            "Оплата — по реквизитам в разделе «Донаты». После оплаты отправьте чек владельцу."
-        )
 
 
 @router.callback_query(F.data == CB_DONATE_REQUISITES)
@@ -370,6 +373,7 @@ async def step_screenshot(
     bot: Bot,
     settings: Settings,
     donations: DonationService,
+    notifier: Notifier,
 ) -> None:
     try:
         media = await validate_image(message, bot, settings)
@@ -380,8 +384,37 @@ async def step_screenshot(
         screenshot_file_id=media.file_id,
         screenshot_kind=media.kind,
     )
-    await state.set_state(DonationForm.package)
     data = await state.get_data()
+    catalog = data.get("catalog_item")
+    if isinstance(catalog, dict) and message.from_user is not None:
+        ticket, donation = await donations.create_catalog_application(
+            user_id=message.from_user.id,
+            username=str(data.get("telegram") or message.from_user.username or ""),
+            nickname=str(data.get("nickname") or ""),
+            label=str(catalog.get("label") or "Донат-предмет"),
+            rub=int(catalog.get("rub") or 0),
+            uzs=int(catalog.get("uzs") or 0),
+            stars=int(catalog.get("stars") or 0),
+            details=str(catalog.get("details") or ""),
+            screenshot_file_id=media.file_id,
+            screenshot_kind=media.kind,
+        )
+        from app.bot.keyboards import donation_decision
+
+        await notifier.owner_attachment(
+            donation_card(donation, ticket_id=ticket.id),
+            file_id=media.file_id,
+            kind=media.kind,
+            markup=donation_decision(donation.id),
+        )
+        await message.answer(
+            f"Заявка №{ticket.id} на покупку отправлена владельцу.\n"
+            f"{catalog.get('label')}\n"
+            "Оплата — по реквизитам в разделе «Донаты». После проверки чека владелец выдаст предмет."
+        )
+        await state.clear()
+        return
+    await state.set_state(DonationForm.package)
     currency = _currency(data.get("donation_currency"))
     labels = [
         (item.id, f"{item.label} — {donations.amount_for(item, currency)}")

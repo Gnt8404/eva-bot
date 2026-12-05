@@ -7,7 +7,7 @@ import logging
 from aiogram import F, Router
 from aiogram.types import Message
 
-from app.bot.group import clean_question, is_addressed, is_group
+from app.bot.group import clean_question, is_group
 from app.bot.keyboards import main_menu, question_decision
 from app.config import Settings
 from app.llm.service import AnswerKind, AssistantService
@@ -70,13 +70,9 @@ async def ai_answer(
 ) -> None:
     if message.from_user is None or message.from_user.is_bot:
         return
-    group = is_group(message)
-    if group and not is_addressed(
-        message,
-        settings.bot_username,
-        reply_all=settings.group_reply_all,
-    ):
+    if is_group(message):
         return
+    group = False
     if settings.menu_only:
         await message.answer(
             MENU_ONLY_HINT,
@@ -104,13 +100,9 @@ async def ai_caption(
 ) -> None:
     if message.from_user is None or message.from_user.is_bot:
         return
-    group = is_group(message)
-    if group and not is_addressed(
-        message,
-        settings.bot_username,
-        reply_all=settings.group_reply_all,
-    ):
+    if is_group(message):
         return
+    group = False
     if settings.menu_only:
         await message.answer(
             MENU_ONLY_HINT,

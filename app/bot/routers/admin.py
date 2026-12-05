@@ -25,7 +25,7 @@ from app.bot.keyboards import (
     donation_decision,
     question_decision,
     report_decision,
-    shop_decision,
+    ticket_decision,
     whitelist_decision,
 )
 from app.bot.states import AdminForm, BroadcastForm, ConsoleForm, FaqAnswer
@@ -286,6 +286,14 @@ async def admin_tickets(
         await callback.message.answer("Открытых тикетов нет.")
         return
     for ticket in pending:
+        payload = dict(ticket.payload or {})
+        if not payload.get("user_name") and not payload.get("user_username"):
+            async with database.session() as session:
+                author = await session.get(User, ticket.user_id)
+            if author is not None:
+                payload["user_name"] = author.first_name or ""
+                payload["user_username"] = author.username or ""
+                ticket.payload = payload
         if ticket.kind == TicketKind.REPORT.value:
             card, mark = report_card(ticket), report_decision(ticket.id)
         elif ticket.kind == TicketKind.APPLICATION.value:
@@ -295,20 +303,71 @@ async def admin_tickets(
         elif ticket.kind == TicketKind.QUESTION.value:
             card, mark = question_card(ticket), question_decision(ticket.id)
         elif ticket.kind == TicketKind.SUPPORT.value:
-            card, mark = generic_card(ticket), shop_decision(ticket.id)
+            card, mark = generic_card(ticket), ticket_decision(ticket.id)
         elif ticket.kind == TicketKind.DONATION.value:
             async with database.session() as session:
                 donation = await session.scalar(
                     select(Donation).where(Donation.ticket_id == ticket.id)
                 )
             if donation is None:
-                card, mark = generic_card(ticket), None
+                card, mark = generic_card(ticket), ticket_decision(ticket.id)
             else:
                 card = donation_card(donation, ticket_id=ticket.id)
                 mark = donation_decision(donation.id)
         else:
-            card, mark = generic_card(ticket), None
+            card, mark = generic_card(ticket), ticket_decision(ticket.id)
         await callback.message.answer(card, reply_markup=mark)
+
+
+@router.callback_query(F.data.startswith("ticket:any:"))
+async def any_ticket_decide(
+    callback: CallbackQuery,
+    settings: Settings,
+    audit: AuditService,
+    tickets: TicketService,
+    notifier: Notifier,
+) -> None:
+    actor_id = callback.from_user.id if callback.from_user else None
+    if not _admin(settings, actor_id):
+        await _deny(callback, settings, audit)
+        return
+    parts = (callback.data or "").split(":")
+    if len(parts) != 4 or not parts[3].isdigit() or actor_id is None:
+        await callback.answer("Некорректный тикет", show_alert=True)
+        return
+    action, ticket_id = parts[2], int(parts[3])
+    ticket = await tickets.get(ticket_id)
+    if ticket is None or ticket.status != TicketStatus.PENDING.value:
+        await callback.answer("Тикет уже обработан", show_alert=True)
+        return
+    try:
+        if action == "accept":
+            await tickets.decide(
+                ticket_id,
+                status=TicketStatus.APPROVED,
+                decided_by=actor_id,
+                note="Принято из общего списка",
+            )
+            await notifier.user(ticket.user_id, f"Обращение №{ticket_id} принято.")
+            text = "Принято"
+        elif action == "reject":
+            await tickets.decide(
+                ticket_id,
+                status=TicketStatus.REJECTED,
+                decided_by=actor_id,
+                note="Отклонено из общего списка",
+            )
+            await notifier.user(ticket.user_id, f"Обращение №{ticket_id} отклонено.")
+            text = "Отклонено"
+        else:
+            await callback.answer("Неизвестное действие", show_alert=True)
+            return
+    except PermissionDenied as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    if isinstance(callback.message, Message):
+        await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer(text)
 
 
 @router.callback_query(IsOwner(), F.data.startswith("shop:"))
@@ -850,7 +909,13 @@ async def donation_decision_callback(
         result = await donations.confirm(
             donation_id, decided_by=callback.from_user.id, console=console
         )
-        if result.ok and result.promo:
+        if result.ok and donation.package_id.startswith("catalog:"):
+            await notifier.user(
+                donation.user_id,
+                f"Заявка #{donation_id} подтверждена. Владелец выдаст предмет в игре.",
+            )
+            await callback.answer("Заказ подтверждён")
+        elif result.ok and result.promo:
             await notifier.user(
                 donation.user_id, donor_message(donation.package_label, result.promo)
             )

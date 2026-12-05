@@ -8,7 +8,7 @@ from __future__ import annotations
 from app.db.models import Donation as DonationRow
 from app.db.models import Ticket as TicketRow
 from app.tickets.model import TicketKind, TicketStatus
-from app.utils import display_user, escape, fmt_dt, shorten
+from app.utils import escape, fmt_dt, shorten
 
 KIND_TITLES = {
     TicketKind.REPORT: "Жалоба на игрока",
@@ -34,13 +34,32 @@ def _header(ticket: TicketRow) -> str:
     return f"<b>{escape(title)} #{ticket.id}</b>"
 
 
+def _user_line(ticket: TicketRow) -> str:
+    payload = ticket.payload or {}
+    name = str(payload.get("user_name") or "").strip()
+    username = (
+        str(
+            payload.get("user_username")
+            or payload.get("tg_username")
+            or payload.get("username")
+            or ""
+        )
+        .strip()
+        .lstrip("@")
+    )
+    label = name or "без имени"
+    if username:
+        return f"Пользователь: {escape(label)} (@{escape(username)}, id {ticket.user_id})"
+    return f"Пользователь: {escape(label)} (id {ticket.user_id})"
+
+
 def report_card(ticket: TicketRow) -> str:
     payload = ticket.payload or {}
     lines = [
         _header(ticket),
         f"Нарушитель: {_value(payload, 'offender', 64)}",
         f"Заявитель: {_value(payload, 'reporter', 64)}",
-        f"Telegram: {escape(display_user(ticket.payload.get('username') if ticket.payload else None, ticket.user_id))}",
+        _user_line(ticket),
         f"Когда: {_value(payload, 'happened_at', 80)}",
         "Что произошло:",
         _value(payload, "description", 500),
@@ -54,9 +73,9 @@ def application_card(ticket: TicketRow) -> str:
     payload = ticket.payload or {}
     lines = [
         _header(ticket),
+        _user_line(ticket),
         f"Возраст: {_value(payload, 'age', 16)}",
         f"Ник: {_value(payload, 'nickname', 32)}",
-        f"Telegram: {_value(payload, 'username', 64)}",
         f"Опыт: {_value(payload, 'experience', 500)}",
         f"Часов в неделю: {_value(payload, 'hours_week', 32)}",
         f"Часовой пояс: {_value(payload, 'timezone', 64)}",
@@ -71,6 +90,7 @@ def whitelist_card(ticket: TicketRow) -> str:
     payload = ticket.payload or {}
     lines = [
         _header(ticket),
+        _user_line(ticket),
         f"Ник в игре: {_value(payload, 'nickname', 32)}",
         f"Платформа: {_value(payload, 'platform', 16)}",
         f"Возраст: {_value(payload, 'age', 16)}",
@@ -105,7 +125,7 @@ def question_card(ticket: TicketRow) -> str:
     payload = ticket.payload or {}
     lines = [
         f"<b>Вопрос без ответа #{ticket.id}</b>",
-        f"От: {escape(display_user(ticket.payload.get('username') if ticket.payload else None, ticket.user_id))}",
+        _user_line(ticket),
         "Вопрос:",
         _value(payload, "question", 800),
         f"Создано: {fmt_dt(ticket.created_at)}",
@@ -118,7 +138,7 @@ def generic_card(ticket: TicketRow) -> str:
     payload = ticket.payload or {}
     lines = [
         _header(ticket),
-        f"Пользователь: id {ticket.user_id}",
+        _user_line(ticket),
         f"Тема: {escape(ticket.subject or UNKNOWN)}",
         f"Создано: {fmt_dt(ticket.created_at)}",
     ]

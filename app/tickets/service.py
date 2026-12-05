@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import func, select
 
 from app.config import Settings
-from app.db.models import Donation, Ticket
+from app.db.models import Donation, Ticket, User
 from app.db.session import Database
 from app.kb.ingest_docs import load_donation
 from app.security.access import PermissionDenied, can_decide_ticket, require_owner
@@ -60,14 +60,19 @@ class TicketService:
         subject: str = "",
         payload: dict[str, object] | None = None,
     ) -> Ticket:
-        ticket = Ticket(
-            kind=kind.value,
-            user_id=user_id,
-            subject=subject[:255],
-            payload=payload or {},
-            status=TicketStatus.PENDING.value,
-        )
+        details = dict(payload or {})
         async with self.database.session() as session:
+            user = await session.get(User, user_id)
+            if user is not None:
+                details.setdefault("user_name", user.first_name or "")
+                details.setdefault("user_username", user.username or "")
+            ticket = Ticket(
+                kind=kind.value,
+                user_id=user_id,
+                subject=subject[:255],
+                payload=details,
+                status=TicketStatus.PENDING.value,
+            )
             session.add(ticket)
             await session.flush()
             await session.refresh(ticket)
@@ -287,6 +292,62 @@ class DonationService:
         )
         return ticket, donation
 
+    async def create_catalog_application(
+        self,
+        *,
+        user_id: int,
+        username: str | None,
+        nickname: str,
+        label: str,
+        rub: int,
+        uzs: int,
+        stars: int,
+        details: str,
+        screenshot_file_id: str | None,
+        screenshot_kind: str | None,
+    ) -> tuple[Ticket, Donation]:
+        ticket = await self.tickets.create(
+            kind=TicketKind.DONATION,
+            user_id=user_id,
+            subject=f"{label} — {rub} ₽",
+            payload={
+                "nickname": nickname[:32],
+                "tg_username": (username or "")[:64],
+                "package_id": f"catalog:{label[:60]}",
+                "package_label": label,
+                "details": details[:300],
+                "has_screenshot": bool(screenshot_file_id),
+            },
+        )
+        donation = Donation(
+            ticket_id=ticket.id,
+            user_id=user_id,
+            nickname=nickname[:32],
+            tg_username=(username or "")[:64],
+            package_id=f"catalog:{label[:60]}",
+            package_label=label,
+            seals=0,
+            amount_rub=rub,
+            amount_usd=float(self.calculate_usd(rub)),
+            amount_uzs=uzs,
+            stars=stars,
+            screenshot_file_id=screenshot_file_id,
+            screenshot_kind=screenshot_kind,
+            status=DonationStatus.PENDING.value,
+        )
+        async with self.database.session() as session:
+            session.add(donation)
+            await session.flush()
+            await session.refresh(donation)
+        await self.audit.record(
+            actor_id=user_id,
+            action="catalog_application",
+            target=str(donation.id),
+            result="ok",
+            details=f"{label}; ticket={ticket.id}",
+        )
+        return ticket, donation
+
     async def get(self, donation_id: int) -> Donation | None:
         async with self.database.session() as session:
             return await session.get(Donation, donation_id)
@@ -350,6 +411,31 @@ class DonationService:
             return ConfirmationResult(True, donation.id, donation.promo_code, None)
         if donation.status == DonationStatus.REJECTED.value:
             raise ValueError("Donation is rejected")
+        if donation.package_id.startswith("catalog:"):
+            async with self.database.session() as session:
+                row = await session.get(Donation, donation_id)
+                if row is None:
+                    raise LookupError("Donation not found")
+                row.status = DonationStatus.CONFIRMED.value
+                row.promo_issued = False
+                row.promo_code = None
+                row.error = None
+                row.confirmed_by = decided_by
+                row.confirmed_at = datetime.now(UTC)
+                if row.ticket_id:
+                    ticket = await session.get(Ticket, row.ticket_id)
+                    if ticket is not None:
+                        ticket.status = TicketStatus.APPROVED.value
+                        ticket.decision = "catalog_confirmed"
+                        ticket.decided_by = decided_by
+            await self.audit.record(
+                actor_id=decided_by,
+                action="catalog_confirm",
+                target=str(donation_id),
+                result="ok",
+                details=donation.package_label,
+            )
+            return ConfirmationResult(True, donation_id, "", None)
         package = self.package(donation.package_id)
         promo = await self._new_promo(package)
         command = self.settings.promo_command_template.format(

@@ -258,6 +258,21 @@ def shop_decision(ticket_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def ticket_decision(ticket_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Принять", callback_data=f"ticket:any:accept:{ticket_id}"
+                ),
+                InlineKeyboardButton(
+                    text="Отклонить", callback_data=f"ticket:any:reject:{ticket_id}"
+                ),
+            ]
+        ]
+    )
+
+
 def currency_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
