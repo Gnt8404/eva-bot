@@ -9,8 +9,9 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
+from app.bot.group import is_group
 from app.bot.keyboards import (
     BTN_PLUGINS,
     BTN_SERVER,
@@ -186,8 +187,12 @@ async def search_plugins(
     if not query:
         await message.answer(
             "Пустой запрос.",
-            reply_markup=main_menu(
-                settings.is_owner(message.from_user.id) if message.from_user else False
+            reply_markup=(
+                ReplyKeyboardRemove()
+                if is_group(message)
+                else main_menu(
+                    settings.is_owner(message.from_user.id) if message.from_user else False
+                )
             ),
         )
         return

@@ -5,8 +5,9 @@ from __future__ import annotations
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
+from app.bot.group import is_group
 from app.bot.keyboards import (
     BTN_WHITELIST,
     CB_WHITELIST_START,
@@ -184,5 +185,9 @@ async def confirm_whitelist(
         await callback.message.edit_reply_markup(reply_markup=None)
         await callback.message.answer(
             f"Заявка в белый список #{ticket.id} отправлена. Ответ придёт в этот чат.",
-            reply_markup=main_menu(settings.is_owner(callback.from_user.id)),
+            reply_markup=(
+                ReplyKeyboardRemove()
+                if isinstance(callback.message, Message) and is_group(callback.message)
+                else main_menu(settings.is_owner(callback.from_user.id))
+            ),
         )

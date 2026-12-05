@@ -173,7 +173,9 @@ async def cmd_help(message: Message, settings: Settings) -> None:
         "Владельцу: /console <любая команда> — консоль сервера с подтверждением.\n"
         "В группе Ева отвечает только на команды; для возврата к месту смерти "
         "используйте игровую команду /back, если она доступна.",
-        reply_markup=None if is_group(message) else main_menu(settings.is_owner(user_id)),
+        reply_markup=(
+            ReplyKeyboardRemove() if is_group(message) else main_menu(settings.is_owner(user_id))
+        ),
     )
 
 
@@ -183,7 +185,9 @@ async def cmd_cancel(message: Message, state: FSMContext, settings: Settings) ->
     user_id = message.from_user.id if message.from_user else 0
     await message.answer(
         "Действие отменено.",
-        reply_markup=None if is_group(message) else main_menu(settings.is_owner(user_id)),
+        reply_markup=(
+            ReplyKeyboardRemove() if is_group(message) else main_menu(settings.is_owner(user_id))
+        ),
     )
 
 
@@ -194,5 +198,9 @@ async def cancel_flow(callback: CallbackQuery, state: FSMContext, settings: Sett
     if isinstance(callback.message, Message) and callback.from_user:
         await callback.message.answer(
             "Действие отменено.",
-            reply_markup=main_menu(settings.is_owner(callback.from_user.id)),
+            reply_markup=(
+                ReplyKeyboardRemove()
+                if isinstance(callback.message, Message) and is_group(callback.message)
+                else main_menu(settings.is_owner(callback.from_user.id))
+            ),
         )

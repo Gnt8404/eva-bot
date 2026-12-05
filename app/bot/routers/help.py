@@ -5,8 +5,9 @@ from __future__ import annotations
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
+from app.bot.group import is_group
 from app.bot.keyboards import (
     BTN_HELP,
     CB_HELP_ADMIN,
@@ -139,5 +140,9 @@ async def escalation_text(
     await notifier.owner(generic_card(ticket))
     await message.answer(
         f"Тикет #{ticket.id} создан. Администратор ответит в этом чате.",
-        reply_markup=main_menu(settings.is_owner(message.from_user.id)),
+        reply_markup=(
+            ReplyKeyboardRemove()
+            if is_group(message)
+            else main_menu(settings.is_owner(message.from_user.id))
+        ),
     )
