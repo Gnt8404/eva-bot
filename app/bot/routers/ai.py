@@ -7,7 +7,7 @@ import logging
 from aiogram import F, Router
 from aiogram.types import Message
 
-from app.bot.group import clean_question, is_group
+from app.bot.group import clean_question, is_addressed, is_group
 from app.bot.keyboards import main_menu, question_decision
 from app.config import Settings
 from app.llm.service import AnswerKind, AssistantService
@@ -70,15 +70,25 @@ async def ai_answer(
 ) -> None:
     if message.from_user is None or message.from_user.is_bot:
         return
-    if is_group(message):
+    group = is_group(message)
+    if group and not is_addressed(
+        message,
+        settings.bot_username,
+        reply_all=settings.group_reply_all,
+    ):
         return
-    group = False
     if settings.menu_only:
-        await message.answer(
-            MENU_ONLY_HINT,
-            reply_markup=main_menu(settings.is_owner(message.from_user.id)) if not group else None,
-            parse_mode=None,
-        )
+        if group:
+            await message.answer(
+                f"{GROUP_GREETING}\nДоступные команды: /menu, /help, /server, /plugins, /donate.",
+                parse_mode=None,
+            )
+        else:
+            await message.answer(
+                MENU_ONLY_HINT,
+                reply_markup=main_menu(settings.is_owner(message.from_user.id)),
+                parse_mode=None,
+            )
         return
     question = (message.text or "").strip()
     if group:
@@ -100,15 +110,25 @@ async def ai_caption(
 ) -> None:
     if message.from_user is None or message.from_user.is_bot:
         return
-    if is_group(message):
+    group = is_group(message)
+    if group and not is_addressed(
+        message,
+        settings.bot_username,
+        reply_all=settings.group_reply_all,
+    ):
         return
-    group = False
     if settings.menu_only:
-        await message.answer(
-            MENU_ONLY_HINT,
-            reply_markup=main_menu(settings.is_owner(message.from_user.id)) if not group else None,
-            parse_mode=None,
-        )
+        if group:
+            await message.answer(
+                f"{GROUP_GREETING}\nДоступные команды: /menu, /help, /server, /plugins, /donate.",
+                parse_mode=None,
+            )
+        else:
+            await message.answer(
+                MENU_ONLY_HINT,
+                reply_markup=main_menu(settings.is_owner(message.from_user.id)),
+                parse_mode=None,
+            )
         return
     question = (message.caption or "").strip()
     if group:
