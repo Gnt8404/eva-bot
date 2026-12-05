@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import F, Router
-from aiogram.types import Message
+from aiogram.types import Message, ReplyKeyboardRemove
 
 from app.bot.group import clean_question, is_addressed, is_group
 from app.bot.keyboards import main_menu, question_decision
@@ -81,6 +81,7 @@ async def ai_answer(
         if group:
             await message.answer(
                 f"{GROUP_GREETING}\nДоступные команды: /menu, /help, /server, /plugins, /donate.",
+                reply_markup=ReplyKeyboardRemove(),
                 parse_mode=None,
             )
         else:
@@ -121,6 +122,7 @@ async def ai_caption(
         if group:
             await message.answer(
                 f"{GROUP_GREETING}\nДоступные команды: /menu, /help, /server, /plugins, /donate.",
+                reply_markup=ReplyKeyboardRemove(),
                 parse_mode=None,
             )
         else:

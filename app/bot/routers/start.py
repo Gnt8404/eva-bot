@@ -7,7 +7,7 @@ import logging
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove
 
 from app.bot.group import is_group
 from app.bot.keyboards import (
@@ -68,7 +68,7 @@ async def cmd_start(
 ) -> None:
     await state.clear()
     if is_group(message):
-        await message.answer(GROUP_COMMANDS)
+        await message.answer(GROUP_COMMANDS, reply_markup=ReplyKeyboardRemove())
         return
     if not db_user.captcha_ok and message.from_user and message.from_user.id != settings.owner_id:
         await message.answer(
@@ -147,7 +147,10 @@ async def check_subscription(
 async def show_menu(event: Message | CallbackQuery, settings: Settings, state: FSMContext) -> None:
     await state.clear()
     if isinstance(event, Message) and is_group(event):
-        await event.answer("Меню в группе открывается командами: /menu, /help, /server, /plugins.")
+        await event.answer(
+            "Меню в группе открывается командами: /menu, /help, /server, /plugins.",
+            reply_markup=ReplyKeyboardRemove(),
+        )
         return
     markup = main_menu(settings.is_owner(event.from_user.id) if event.from_user else False)
     if isinstance(event, CallbackQuery):
